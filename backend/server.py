@@ -121,6 +121,11 @@ class UserProfile(BaseModel):
     last_name: Optional[str] = None
     phone: Optional[str] = None
 
+class SubscriptionTier(BaseModel):
+    tier: str  # free, tier2, tier3, annual
+    price: float
+    features: List[str]
+
 class UserResponse(BaseModel):
     id: str = Field(alias="_id")
     email: str
@@ -149,6 +154,7 @@ class ExpenseEntry(BaseModel):
     amount: float
     description: str
     date: str  # format: MM:DD:YYYY
+    cost_type: Optional[str] = "unspecified"  # fixed, variable, unspecified
 
 class ExpenseResponse(BaseModel):
     id: str
@@ -158,6 +164,7 @@ class ExpenseResponse(BaseModel):
     amount: float
     description: str
     date: str
+    cost_type: Optional[str] = "unspecified"
     created_at: datetime
 
 class DashboardSummary(BaseModel):
@@ -170,6 +177,27 @@ class DashboardSummary(BaseModel):
 
 class CheckoutRequest(BaseModel):
     origin_url: str
+    tier: str  # tier2, tier3, annual
+
+class SavingsGoal(BaseModel):
+    goal_type: str  # emergency, travel, education, home, investment, other
+    custom_name: Optional[str] = None
+    target_amount: float
+    timeframe_months: int
+    current_saved: float = 0.0
+
+class CuttingSuggestion(BaseModel):
+    category: str
+    current_amount: float
+    suggested_cut: float
+    new_amount: float
+
+class ForecastRequest(BaseModel):
+    goal_id: str
+    cutting_preferences: Dict[str, float]  # category: amount to cut
+
+class CategoryPreference(BaseModel):
+    selected_categories: List[str]  # Max 3 categories for Tier 2 tallying
 
 # Startup Event
 @app.on_event("startup")
@@ -191,7 +219,9 @@ async def startup_event():
             "first_name": "Admin",
             "last_name": "User",
             "phone": None,
-            "is_premium": True,
+            "subscription_tier": "annual",
+            "subscription_status": "active",
+            "subscription_end_date": None,
             "role": "admin",
             "created_at": datetime.now(timezone.utc)
         })
@@ -220,7 +250,9 @@ async def register(user_data: UserRegister, response: Response):
         "first_name": user_data.first_name,
         "last_name": user_data.last_name,
         "phone": None,
-        "is_premium": False,
+        "subscription_tier": "free",
+        "subscription_status": "active",
+        "subscription_end_date": None,
         "role": "user",
         "created_at": datetime.now(timezone.utc)
     }
@@ -376,6 +408,7 @@ async def create_expense(expense: ExpenseEntry, user: dict = Depends(get_current
         "amount": expense.amount,
         "description": expense.description,
         "date": expense.date,
+        "cost_type": expense.cost_type if expense.cost_type else "unspecified",
         "created_at": datetime.now(timezone.utc)
     }
     await db.expenses.insert_one(expense_doc)
@@ -427,8 +460,297 @@ async def get_dashboard_summary(user: dict = Depends(get_current_user)):
 async def get_categories():
     return EXPENSE_CATEGORIES
 
+
+# Helper function to check subscription tier
+def check_tier_access(user: dict, required_tier: str) -> bool:
+    tier_hierarchy = {"free": 0, "tier2": 1, "tier3": 2, "annual": 3}
+    user_tier = user.get("subscription_tier", "free")
+    
+    # Annual has access to all features
+    if user_tier == "annual":
+        return True
+    
+    # Tier 3 has access to Tier 2 features
+    if user_tier == "tier3" and required_tier in ["tier2", "tier3"]:
+        return True
+    
+    # Tier 2 only has access to Tier 2 features
+    if user_tier == "tier2" and required_tier == "tier2":
+        return True
+    
+    return False
+
+# Tier 2 Endpoints
+@api_router.patch("/expenses/{expense_id}/cost-type")
+async def update_expense_cost_type(expense_id: str, cost_type: str, user: dict = Depends(get_current_user)):
+    if not check_tier_access(user, "tier2"):
+        raise HTTPException(status_code=403, detail="This feature requires Tier 2 or higher subscription")
+    
+    if cost_type not in ["fixed", "variable", "unspecified"]:
+        raise HTTPException(status_code=400, detail="Invalid cost type")
+    
+    result = await db.expenses.update_one(
+        {"id": expense_id, "user_id": user["_id"]},
+        {"$set": {"cost_type": cost_type}}
+    )
+    
+    if result.modified_count == 0:
+        raise HTTPException(status_code=404, detail="Expense not found")
+    
+    return {"message": "Cost type updated", "expense_id": expense_id, "cost_type": cost_type}
+
+@api_router.post("/tier2/tallying/categories")
+async def set_tallying_categories(categories: CategoryPreference, user: dict = Depends(get_current_user)):
+    if not check_tier_access(user, "tier2"):
+        raise HTTPException(status_code=403, detail="This feature requires Tier 2 or higher subscription")
+    
+    if len(categories.selected_categories) > 3:
+        raise HTTPException(status_code=400, detail="Maximum 3 categories can be selected")
+    
+    await db.category_preferences.update_one(
+        {"user_id": user["_id"]},
+        {"$set": {"selected_categories": categories.selected_categories, "updated_at": datetime.now(timezone.utc)}},
+        upsert=True
+    )
+    
+    return {"message": "Categories updated", "selected_categories": categories.selected_categories}
+
+@api_router.get("/tier2/tallying/categories")
+async def get_tallying_categories(user: dict = Depends(get_current_user)):
+    if not check_tier_access(user, "tier2"):
+        raise HTTPException(status_code=403, detail="This feature requires Tier 2 or higher subscription")
+    
+    prefs = await db.category_preferences.find_one({"user_id": user["_id"]}, {"_id": 0})
+    if not prefs:
+        return {"selected_categories": []}
+    return {"selected_categories": prefs.get("selected_categories", [])}
+
+@api_router.get("/tier2/tallying/report")
+async def get_tallying_report(user: dict = Depends(get_current_user)):
+    if not check_tier_access(user, "tier2"):
+        raise HTTPException(status_code=403, detail="This feature requires Tier 2 or higher subscription")
+    
+    prefs = await db.category_preferences.find_one({"user_id": user["_id"]})
+    if not prefs or not prefs.get("selected_categories"):
+        return {"error": "No categories selected for tallying"}
+    
+    selected_cats = prefs["selected_categories"]
+    expenses = await db.expenses.find({"user_id": user["_id"], "category": {"$in": selected_cats}}, {"_id": 0}).to_list(10000)
+    
+    # Group by category and month
+    from collections import defaultdict
+    category_data = defaultdict(lambda: {"total": 0, "count": 0, "by_month": defaultdict(float), "transactions": []})
+    
+    for expense in expenses:
+        cat = expense["category"]
+        category_data[cat]["total"] += expense["amount"]
+        category_data[cat]["count"] += 1
+        category_data[cat]["transactions"].append(expense)
+        
+        # Extract month from date (MM:DD:YYYY)
+        try:
+            month_year = expense["date"].split(":")[0] + "/2026"  # Get MM/YYYY
+            category_data[cat]["by_month"][month_year] += expense["amount"]
+        except:
+            pass
+    
+    return dict(category_data)
+
+@api_router.get("/tier2/spending-analysis")
+async def get_spending_analysis(user: dict = Depends(get_current_user)):
+    if not check_tier_access(user, "tier2"):
+        raise HTTPException(status_code=403, detail="This feature requires Tier 2 or higher subscription")
+    
+    expenses = await db.expenses.find({"user_id": user["_id"]}, {"_id": 0}).to_list(10000)
+    
+    # Analyze fixed vs variable
+    fixed_total = sum(e["amount"] for e in expenses if e.get("cost_type") == "fixed")
+    variable_total = sum(e["amount"] for e in expenses if e.get("cost_type") == "variable")
+    unspecified_total = sum(e["amount"] for e in expenses if e.get("cost_type", "unspecified") == "unspecified")
+    
+    # Monthly trends
+    from collections import defaultdict
+    monthly_data = defaultdict(lambda: {"income": 0, "expenses": 0})
+    
+    income_entries = await db.income.find({"user_id": user["_id"]}, {"_id": 0}).to_list(10000)
+    for income in income_entries:
+        try:
+            month = income["date"].split(":")[0] + "/2026"
+            monthly_data[month]["income"] += income["amount"]
+        except:
+            pass
+    
+    for expense in expenses:
+        try:
+            month = expense["date"].split(":")[0] + "/2026"
+            monthly_data[month]["expenses"] += expense["amount"]
+        except:
+            pass
+    
+    return {
+        "cost_breakdown": {
+            "fixed": fixed_total,
+            "variable": variable_total,
+            "unspecified": unspecified_total
+        },
+        "monthly_trends": dict(monthly_data),
+        "total_expenses": fixed_total + variable_total + unspecified_total
+    }
+
+# Tier 3 Endpoints (Forecasting)
+@api_router.post("/tier3/goals")
+async def create_goal(goal: SavingsGoal, user: dict = Depends(get_current_user)):
+    if not check_tier_access(user, "tier3"):
+        raise HTTPException(status_code=403, detail="This feature requires Tier 3 or Annual subscription")
+    
+    goal_doc = {
+        "id": str(uuid.uuid4()),
+        "user_id": user["_id"],
+        "goal_type": goal.goal_type,
+        "custom_name": goal.custom_name,
+        "target_amount": goal.target_amount,
+        "timeframe_months": goal.timeframe_months,
+        "current_saved": goal.current_saved,
+        "status": "active",
+        "created_at": datetime.now(timezone.utc)
+    }
+    
+    await db.user_goals.insert_one(goal_doc)
+    goal_doc.pop("_id")
+    return goal_doc
+
+@api_router.get("/tier3/goals")
+async def get_goals(user: dict = Depends(get_current_user)):
+    if not check_tier_access(user, "tier3"):
+        raise HTTPException(status_code=403, detail="This feature requires Tier 3 or Annual subscription")
+    
+    goals = await db.user_goals.find({"user_id": user["_id"]}, {"_id": 0}).to_list(1000)
+    return goals
+
+@api_router.post("/tier3/forecast")
+async def generate_forecast(forecast_req: ForecastRequest, user: dict = Depends(get_current_user)):
+    if not check_tier_access(user, "tier3"):
+        raise HTTPException(status_code=403, detail="This feature requires Tier 3 or Annual subscription")
+    
+    # Get goal
+    goal = await db.user_goals.find_one({"id": forecast_req.goal_id, "user_id": user["_id"]})
+    if not goal:
+        raise HTTPException(status_code=404, detail="Goal not found")
+    
+    # Get current financial data
+    income_entries = await db.income.find({"user_id": user["_id"]}, {"_id": 0}).to_list(10000)
+    expense_entries = await db.expenses.find({"user_id": user["_id"]}, {"_id": 0}).to_list(10000)
+    
+    total_income = sum(e["amount"] for e in income_entries)
+    total_expenses = sum(e["amount"] for e in expense_entries)
+    
+    # Calculate monthly averages (assuming data for recent months)
+    monthly_income = total_income / max(1, len(set(e["date"].split(":")[0] for e in income_entries)))
+    monthly_expenses = total_expenses / max(1, len(set(e["date"].split(":")[0] for e in expense_entries)))
+    current_surplus = monthly_income - monthly_expenses
+    
+    # Calculate cuts from user preferences
+    total_cuts = sum(forecast_req.cutting_preferences.values())
+    new_monthly_surplus = current_surplus + total_cuts
+    
+    # Calculate if goal is achievable
+    target_amount = goal["target_amount"] - goal.get("current_saved", 0)
+    timeframe_months = goal["timeframe_months"]
+    required_monthly_savings = target_amount / timeframe_months
+    
+    achievable = new_monthly_surplus >= required_monthly_savings
+    shortfall = max(0, required_monthly_savings - new_monthly_surplus)
+    
+    # Generate category-wise recommendations
+    expense_by_category = {}
+    for expense in expense_entries:
+        cat = expense["category"]
+        if cat not in expense_by_category:
+            expense_by_category[cat] = 0
+        expense_by_category[cat] += expense["amount"]
+    
+    # Sort categories by spending
+    sorted_categories = sorted(expense_by_category.items(), key=lambda x: x[1], reverse=True)
+    
+    recommendations = []
+    for category, amount in sorted_categories[:5]:
+        current_cut = forecast_req.cutting_preferences.get(category, 0)
+        recommendations.append({
+            "category": category,
+            "current_monthly_spend": amount / max(1, len(set(e["date"].split(":")[0] for e in expense_entries))),
+            "your_proposed_cut": current_cut,
+            "new_monthly_spend": (amount / max(1, len(set(e["date"].split(":")[0] for e in expense_entries)))) - current_cut
+        })
+    
+    forecast_result = {
+        "goal_id": forecast_req.goal_id,
+        "goal_name": goal.get("custom_name") or goal["goal_type"],
+        "target_amount": goal["target_amount"],
+        "timeframe_months": timeframe_months,
+        "current_surplus": current_surplus,
+        "total_cuts_proposed": total_cuts,
+        "new_monthly_surplus": new_monthly_surplus,
+        "required_monthly_savings": required_monthly_savings,
+        "achievable": achievable,
+        "shortfall": shortfall,
+        "recommendations": recommendations,
+        "message": "Goal is achievable!" if achievable else f"You need an additional ${shortfall:.2f} per month"
+    }
+    
+    # Save forecast
+    forecast_doc = forecast_result.copy()
+    forecast_doc["user_id"] = user["_id"]
+    forecast_doc["created_at"] = datetime.now(timezone.utc)
+    await db.forecasts.insert_one(forecast_doc)
+    
+    return forecast_result
+
+@api_router.get("/tier3/current-spending")
+async def get_current_spending(user: dict = Depends(get_current_user)):
+    if not check_tier_access(user, "tier3"):
+        raise HTTPException(status_code=403, detail="This feature requires Tier 3 or Annual subscription")
+    
+    income_entries = await db.income.find({"user_id": user["_id"]}, {"_id": 0}).to_list(10000)
+    expense_entries = await db.expenses.find({"user_id": user["_id"]}, {"_id": 0}).to_list(10000)
+    
+    total_income = sum(e["amount"] for e in income_entries)
+    total_expenses = sum(e["amount"] for e in expense_entries)
+    
+    # Expense by category with percentages
+    expense_by_category = {}
+    for expense in expense_entries:
+        cat = expense["category"]
+        if cat not in expense_by_category:
+            expense_by_category[cat] = 0
+        expense_by_category[cat] += expense["amount"]
+    
+    # Add percentages and color coding
+    category_analysis = []
+    for cat, amount in expense_by_category.items():
+        percentage = (amount / total_expenses * 100) if total_expenses > 0 else 0
+        color = "red" if percentage > 20 else "yellow" if percentage > 10 else "green"
+        category_analysis.append({
+            "category": cat,
+            "amount": amount,
+            "percentage": round(percentage, 1),
+            "color": color
+        })
+    
+    category_analysis.sort(key=lambda x: x["amount"], reverse=True)
+    
+    return {
+        "total_income": total_income,
+        "total_expenses": total_expenses,
+        "surplus_or_deficit": total_income - total_expenses,
+        "category_breakdown": category_analysis
+    }
+
 # Payment Endpoints
-PREMIUM_PACKAGES = {"premium": 9.99}
+PREMIUM_PACKAGES = {
+    "tier2": {"price": 4.99, "name": "Tier 2 - Monthly"},
+    "tier3": {"price": 12.99, "name": "Tier 3 - Monthly"},
+    "annual": {"price": 119.88, "name": "Annual Plan (All Features)"}
+}
 
 @api_router.post("/payments/checkout")
 async def create_checkout(checkout_req: CheckoutRequest, user: dict = Depends(get_current_user)):
@@ -436,15 +758,20 @@ async def create_checkout(checkout_req: CheckoutRequest, user: dict = Depends(ge
     if not stripe_api_key:
         raise HTTPException(status_code=500, detail="Stripe API key not configured")
     
+    # Validate tier
+    if checkout_req.tier not in PREMIUM_PACKAGES:
+        raise HTTPException(status_code=400, detail="Invalid subscription tier")
+    
+    package = PREMIUM_PACKAGES[checkout_req.tier]
     origin_url = checkout_req.origin_url
     webhook_url = f"{origin_url}/api/webhook/stripe"
     stripe_checkout = StripeCheckout(api_key=stripe_api_key, webhook_url=webhook_url)
     
-    amount = PREMIUM_PACKAGES["premium"]
+    amount = package["price"]
     success_url = f"{origin_url}/payment/success?session_id={{{{CHECKOUT_SESSION_ID}}}}"
     cancel_url = f"{origin_url}/payment/cancel"
     
-    metadata = {"user_id": user["_id"], "package": "premium", "email": user["email"]}
+    metadata = {"user_id": user["_id"], "tier": checkout_req.tier, "package": package["name"], "email": user["email"]}
     
     checkout_request = CheckoutSessionRequest(
         amount=amount,
@@ -462,6 +789,7 @@ async def create_checkout(checkout_req: CheckoutRequest, user: dict = Depends(ge
         "session_id": session.session_id,
         "user_id": user["_id"],
         "email": user["email"],
+        "tier": checkout_req.tier,
         "amount": amount,
         "currency": "usd",
         "status": "pending",
@@ -498,10 +826,26 @@ async def get_payment_status(session_id: str, user: dict = Depends(get_current_u
         {"$set": {"status": checkout_status.status, "payment_status": checkout_status.payment_status}}
     )
     
-    # If paid and not already upgraded, upgrade user to premium
-    if checkout_status.payment_status == "paid" and not existing_transaction.get("premium_upgraded"):
-        await db.users.update_one({"_id": ObjectId(user["_id"])}, {"$set": {"is_premium": True}})
-        await db.payment_transactions.update_one({"session_id": session_id}, {"$set": {"premium_upgraded": True}})
+    # If paid and not already upgraded, upgrade user to the purchased tier
+    if checkout_status.payment_status == "paid" and not existing_transaction.get("tier_upgraded"):
+        tier = existing_transaction.get("tier", "tier2")
+        subscription_end_date = None
+        
+        # Calculate end date for monthly subscriptions
+        if tier in ["tier2", "tier3"]:
+            subscription_end_date = datetime.now(timezone.utc) + timedelta(days=30)
+        elif tier == "annual":
+            subscription_end_date = datetime.now(timezone.utc) + timedelta(days=365)
+        
+        await db.users.update_one(
+            {"_id": ObjectId(user["_id"])},
+            {"$set": {
+                "subscription_tier": tier,
+                "subscription_status": "active",
+                "subscription_end_date": subscription_end_date
+            }}
+        )
+        await db.payment_transactions.update_one({"session_id": session_id}, {"$set": {"tier_upgraded": True}})
     
     return {"status": checkout_status.status, "payment_status": checkout_status.payment_status, "amount_total": checkout_status.amount_total, "currency": checkout_status.currency}
 
