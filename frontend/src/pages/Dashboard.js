@@ -1,0 +1,493 @@
+import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../contexts/AuthContext';
+import axios from 'axios';
+import { toast } from 'sonner';
+import { DollarSign, PlusCircle, TrendingUp, TrendingDown, LogOut, User, Crown, Trash2, Calendar } from 'lucide-react';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
+
+const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
+const API = `${BACKEND_URL}/api`;
+
+const Dashboard = () => {
+  const navigate = useNavigate();
+  const { user, logout } = useAuth();
+  const [summary, setSummary] = useState(null);
+  const [categories, setCategories] = useState({});
+  const [showIncomeModal, setShowIncomeModal] = useState(false);
+  const [showExpenseModal, setShowExpenseModal] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetchData();
+    fetchCategories();
+  }, []);
+
+  const fetchData = async () => {
+    try {
+      const { data } = await axios.get(`${API}/dashboard/summary`, { withCredentials: true });
+      setSummary(data);
+    } catch (error) {
+      console.error('Error fetching summary:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchCategories = async () => {
+    try {
+      const { data } = await axios.get(`${API}/expenses/categories`, { withCredentials: true });
+      setCategories(data);
+    } catch (error) {
+      console.error('Error fetching categories:', error);
+    }
+  };
+
+  const handleLogout = async () => {
+    await logout();
+    navigate('/login');
+  };
+
+  const COLORS = ['#10B981', '#3B82F6', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#14B8A6', '#F97316'];
+
+  const chartData = summary?.expense_by_category ? Object.entries(summary.expense_by_category).map(([name, value]) => ({ name, value })) : [];
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600"></div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      {/* Header */}
+      <header className="bg-white border-b border-gray-200">
+        <div className="container mx-auto px-6 py-4">
+          <div className="flex justify-between items-center">
+            <div className="flex items-center space-x-2">
+              <DollarSign className="w-8 h-8 text-green-600" />
+              <h1 className="text-2xl font-bold text-gray-900">BuddyGet</h1>
+            </div>
+            <div className="flex items-center space-x-4">
+              {!user?.is_premium && (
+                <button
+                  data-testid="upgrade-premium-btn"
+                  onClick={() => navigate('/premium')}
+                  className="btn-secondary flex items-center space-x-2"
+                >
+                  <Crown className="w-5 h-5" />
+                  <span>Upgrade to Premium</span>
+                </button>
+              )}
+              <button
+                data-testid="profile-btn"
+                onClick={() => navigate('/profile')}
+                className="flex items-center space-x-2 px-4 py-2 hover:bg-gray-100 rounded-lg transition"
+              >
+                <User className="w-5 h-5 text-gray-600" />
+                <span className="text-gray-700 font-medium">{user?.first_name}</span>
+              </button>
+              <button
+                data-testid="logout-btn"
+                onClick={handleLogout}
+                className="flex items-center space-x-2 px-4 py-2 hover:bg-red-50 text-red-600 rounded-lg transition"
+              >
+                <LogOut className="w-5 h-5" />
+                <span className="font-medium">Logout</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="container mx-auto px-6 py-8">
+        {/* Summary Cards */}
+        <div className="grid md:grid-cols-3 gap-6 mb-8">
+          <div data-testid="total-income-card" className="income-card">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="text-sm font-semibold text-gray-600">Total Income</h3>
+              <TrendingUp className="w-5 h-5 text-blue-600" />
+            </div>
+            <p className="text-3xl font-bold text-gray-900">${summary?.total_income?.toFixed(2) || '0.00'}</p>
+          </div>
+
+          <div data-testid="total-expenses-card" className="expense-card">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="text-sm font-semibold text-gray-600">Total Expenses</h3>
+              <TrendingDown className="w-5 h-5 text-red-600" />
+            </div>
+            <p className="text-3xl font-bold text-gray-900">${summary?.total_expenses?.toFixed(2) || '0.00'}</p>
+          </div>
+
+          <div data-testid="balance-card" className="stat-card">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="text-sm font-semibold text-gray-600">Balance</h3>
+              <DollarSign className="w-5 h-5 text-green-600" />
+            </div>
+            <p className={`text-3xl font-bold ${summary?.balance >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+              ${summary?.balance?.toFixed(2) || '0.00'}
+            </p>
+          </div>
+        </div>
+
+        {/* Action Buttons */}
+        <div className="flex space-x-4 mb-8">
+          <button
+            data-testid="add-income-btn"
+            onClick={() => setShowIncomeModal(true)}
+            className="btn-primary flex items-center space-x-2"
+          >
+            <PlusCircle className="w-5 h-5" />
+            <span>Add Income</span>
+          </button>
+          <button
+            data-testid="add-expense-btn"
+            onClick={() => setShowExpenseModal(true)}
+            className="btn-secondary flex items-center space-x-2"
+          >
+            <PlusCircle className="w-5 h-5" />
+            <span>Add Expense</span>
+          </button>
+        </div>
+
+        {/* Charts */}
+        {chartData.length > 0 && (
+          <div className="grid md:grid-cols-2 gap-6 mb-8">
+            <div className="card">
+              <h3 className="text-lg font-bold text-gray-900 mb-4">Expenses by Category</h3>
+              <ResponsiveContainer width="100%" height={300}>
+                <PieChart>
+                  <Pie data={chartData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={100} label>
+                    {chartData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                    ))}
+                  </Pie>
+                  <Tooltip />
+                  <Legend />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+
+            <div className="card">
+              <h3 className="text-lg font-bold text-gray-900 mb-4">Top Spending Categories</h3>
+              <ResponsiveContainer width="100%" height={300}>
+                <BarChart data={chartData.slice(0, 5)}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis dataKey="name" angle={-45} textAnchor="end" height={100} />
+                  <YAxis />
+                  <Tooltip />
+                  <Bar dataKey="value" fill="#10B981" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        )}
+
+        {/* Recent Transactions */}
+        <div className="grid md:grid-cols-2 gap-6">
+          <RecentIncome income={summary?.recent_income || []} onRefresh={fetchData} />
+          <RecentExpenses expenses={summary?.recent_expenses || []} onRefresh={fetchData} />
+        </div>
+      </main>
+
+      {/* Modals */}
+      {showIncomeModal && <IncomeModal onClose={() => setShowIncomeModal(false)} onSuccess={fetchData} />}
+      {showExpenseModal && <ExpenseModal categories={categories} onClose={() => setShowExpenseModal(false)} onSuccess={fetchData} />}
+    </div>
+  );
+};
+
+// Recent Income Component
+const RecentIncome = ({ income, onRefresh }) => {
+  const deleteIncome = async (id) => {
+    try {
+      await axios.delete(`${API}/income/${id}`, { withCredentials: true });
+      toast.success('Income deleted');
+      onRefresh();
+    } catch (error) {
+      toast.error('Failed to delete income');
+    }
+  };
+
+  return (
+    <div className="card">
+      <h3 className="text-lg font-bold text-gray-900 mb-4">Recent Income</h3>
+      {income.length === 0 ? (
+        <p className="text-gray-500 text-center py-8">No income entries yet</p>
+      ) : (
+        <div className="space-y-3">
+          {income.map((item) => (
+            <div key={item.id} className="flex justify-between items-center p-3 bg-blue-50 rounded-lg">
+              <div>
+                <p className="font-semibold text-gray-900">{item.description}</p>
+                <p className="text-sm text-gray-600 flex items-center mt-1">
+                  <Calendar className="w-4 h-4 mr-1" />
+                  {item.date}
+                </p>
+              </div>
+              <div className="flex items-center space-x-3">
+                <p className="font-bold text-blue-600">${item.amount.toFixed(2)}</p>
+                <button onClick={() => deleteIncome(item.id)} className="text-red-600 hover:text-red-700">
+                  <Trash2 className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+// Recent Expenses Component
+const RecentExpenses = ({ expenses, onRefresh }) => {
+  const deleteExpense = async (id) => {
+    try {
+      await axios.delete(`${API}/expenses/${id}`, { withCredentials: true });
+      toast.success('Expense deleted');
+      onRefresh();
+    } catch (error) {
+      toast.error('Failed to delete expense');
+    }
+  };
+
+  return (
+    <div className="card">
+      <h3 className="text-lg font-bold text-gray-900 mb-4">Recent Expenses</h3>
+      {expenses.length === 0 ? (
+        <p className="text-gray-500 text-center py-8">No expense entries yet</p>
+      ) : (
+        <div className="space-y-3">
+          {expenses.map((item) => (
+            <div key={item.id} className="flex justify-between items-center p-3 bg-red-50 rounded-lg">
+              <div>
+                <p className="font-semibold text-gray-900">{item.description}</p>
+                <p className="text-sm text-gray-600">{item.category}{item.subcategory ? ` - ${item.subcategory}` : ''}</p>
+                <p className="text-sm text-gray-600 flex items-center mt-1">
+                  <Calendar className="w-4 h-4 mr-1" />
+                  {item.date}
+                </p>
+              </div>
+              <div className="flex items-center space-x-3">
+                <p className="font-bold text-red-600">${item.amount.toFixed(2)}</p>
+                <button onClick={() => deleteExpense(item.id)} className="text-red-600 hover:text-red-700">
+                  <Trash2 className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+// Income Modal
+const IncomeModal = ({ onClose, onSuccess }) => {
+  const [formData, setFormData] = useState({ amount: '', description: '', date: '' });
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      await axios.post(`${API}/income`, formData, { withCredentials: true });
+      toast.success('Income added successfully');
+      onSuccess();
+      onClose();
+    } catch (error) {
+      toast.error('Failed to add income');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 px-6">
+      <div className="bg-white rounded-lg p-6 w-full max-w-md">
+        <h3 className="text-xl font-bold text-gray-900 mb-4">Add Income</h3>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">Amount ($)</label>
+            <input
+              data-testid="income-amount-input"
+              type="number"
+              step="0.01"
+              value={formData.amount}
+              onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
+              className="input-field"
+              placeholder="100.00"
+              required
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">Description</label>
+            <input
+              data-testid="income-description-input"
+              type="text"
+              value={formData.description}
+              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+              className="input-field"
+              placeholder="Salary, Freelance, etc."
+              required
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">Date (MM:DD:YYYY)</label>
+            <input
+              data-testid="income-date-input"
+              type="text"
+              value={formData.date}
+              onChange={(e) => setFormData({ ...formData, date: e.target.value })}
+              className="input-field"
+              placeholder="01:15:2026"
+              required
+            />
+          </div>
+          <div className="flex space-x-3">
+            <button
+              data-testid="income-submit-btn"
+              type="submit"
+              disabled={loading}
+              className="btn-primary flex-1"
+            >
+              {loading ? 'Adding...' : 'Add Income'}
+            </button>
+            <button
+              data-testid="income-cancel-btn"
+              type="button"
+              onClick={onClose}
+              className="px-6 py-2 bg-gray-200 text-gray-700 rounded-lg font-semibold hover:bg-gray-300 transition"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+// Expense Modal
+const ExpenseModal = ({ categories, onClose, onSuccess }) => {
+  const [formData, setFormData] = useState({ category: '', subcategory: '', amount: '', description: '', date: '' });
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      await axios.post(`${API}/expenses`, formData, { withCredentials: true });
+      toast.success('Expense added successfully');
+      onSuccess();
+      onClose();
+    } catch (error) {
+      toast.error('Failed to add expense');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const selectedCategory = categories[formData.category] || [];
+
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 px-6">
+      <div className="bg-white rounded-lg p-6 w-full max-w-md max-h-[90vh] overflow-y-auto">
+        <h3 className="text-xl font-bold text-gray-900 mb-4">Add Expense</h3>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">Category</label>
+            <select
+              data-testid="expense-category-select"
+              value={formData.category}
+              onChange={(e) => setFormData({ ...formData, category: e.target.value, subcategory: '' })}
+              className="input-field"
+              required
+            >
+              <option value="">Select category</option>
+              {Object.keys(categories).map((cat) => (
+                <option key={cat} value={cat}>{cat}</option>
+              ))}
+            </select>
+          </div>
+          {selectedCategory.length > 0 && (
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-2">Subcategory (Optional)</label>
+              <select
+                data-testid="expense-subcategory-select"
+                value={formData.subcategory}
+                onChange={(e) => setFormData({ ...formData, subcategory: e.target.value })}
+                className="input-field"
+              >
+                <option value="">None</option>
+                {selectedCategory.map((subcat) => (
+                  <option key={subcat} value={subcat}>{subcat}</option>
+                ))}
+              </select>
+            </div>
+          )}
+          <div>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">Amount ($)</label>
+            <input
+              data-testid="expense-amount-input"
+              type="number"
+              step="0.01"
+              value={formData.amount}
+              onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
+              className="input-field"
+              placeholder="50.00"
+              required
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">Description</label>
+            <input
+              data-testid="expense-description-input"
+              type="text"
+              value={formData.description}
+              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+              className="input-field"
+              placeholder="Grocery shopping, Rent, etc."
+              required
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">Date (MM:DD:YYYY)</label>
+            <input
+              data-testid="expense-date-input"
+              type="text"
+              value={formData.date}
+              onChange={(e) => setFormData({ ...formData, date: e.target.value })}
+              className="input-field"
+              placeholder="01:15:2026"
+              required
+            />
+          </div>
+          <div className="flex space-x-3">
+            <button
+              data-testid="expense-submit-btn"
+              type="submit"
+              disabled={loading}
+              className="btn-primary flex-1"
+            >
+              {loading ? 'Adding...' : 'Add Expense'}
+            </button>
+            <button
+              data-testid="expense-cancel-btn"
+              type="button"
+              onClick={onClose}
+              className="px-6 py-2 bg-gray-200 text-gray-700 rounded-lg font-semibold hover:bg-gray-300 transition"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+export default Dashboard;
