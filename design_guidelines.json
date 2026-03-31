@@ -1,0 +1,119 @@
+{
+  "project_context": {
+    "app_name": "BuddyGet",
+    "description": "An easy-to-use budget and finance tracking tool with complex categorizations, subcategories, and basic visualizations. Features free and premium tiers.",
+    "domain": "Finance, Banking, Personal Budgeting",
+    "theme": "Light Theme",
+    "archetype": "Archetype 1 (Organic & Earthy)",
+    "emotional_tone": "Trust, Calm, Control, Grounded, Professional"
+  },
+  "typography": {
+    "font_family": {
+      "heading": "Cabinet Grotesk",
+      "body": "Manrope",
+      "mono": "IBM Plex Mono"
+    },
+    "scale": {
+      "h1": "text-4xl sm:text-5xl tracking-tight leading-none",
+      "h2": "text-2xl sm:text-3xl tracking-tight leading-tight",
+      "h3": "text-xl sm:text-2xl tracking-tight",
+      "body": "text-base leading-relaxed",
+      "small": "text-sm",
+      "label": "text-xs tracking-[0.2em] uppercase font-bold"
+    },
+    "rules": [
+      "No Inter, Roboto, or Open Sans for headings.",
+      "Variable weights: use font-light for elegance or font-black for impact.",
+      "Headlines > 32px MUST use tracking-tight."
+    ]
+  },
+  "colors": {
+    "background": "#FBFBF9",
+    "surface": "#FFFFFF",
+    "primary": "#20563F",
+    "primary_hover": "#16402E",
+    "secondary": "#8CA191",
+    "accent_warning": "#B9523B",
+    "accent_success": "#2D6B45",
+    "text_primary": "#1C1C1A",
+    "text_secondary": "#5B5B56",
+    "border": "#E2E2DE",
+    "rules": [
+      "Use primary (#20563F) sparingly for CTAs and main data points.",
+      "Warning/Expenses should use the Terracotta accent (#B9523B) to feel less stressful than harsh red.",
+      "Never use pure black or grey; always tint with the background warmth."
+    ]
+  },
+  "layout_spacing": {
+    "system": "Tailwind Scale: p-4, p-6, p-8 for containers.",
+    "dashboard_grid": {
+      "type": "Control Room Grid",
+      "base_grid": "grid-cols-1 md:grid-cols-3 lg:grid-cols-4",
+      "gap": "gap-4 md:gap-6",
+      "rules": "Every pixel utilized. Use h-full to stretch children. Bento grid for overview metrics."
+    },
+    "borders_and_radius": {
+      "radius": "rounded-2xl",
+      "border": "1px solid border-[#E2E2DE]"
+    },
+    "surfaces": {
+      "cards": "Neumorphism tactile variant - pure white background, 1px sharp inner border, very soft ambient shadow (shadow-sm).",
+      "header": "Crystal Glass - backdrop-blur-xl bg-white/70 with 1px bottom border border-black/5."
+    }
+  },
+  "components": {
+    "buttons": "Shadcn based. Primary buttons use #20563F. Secondary buttons are outlined border-[#E2E2DE] text-[#1C1C1A].",
+    "forms": "Use Shadcn Input, Select, and Form. Label text must be small and bold.",
+    "tables": "Shadcn Table for Income/Expense history. Minimal borders. Alternating rows should not have background color; just a subtle bottom border.",
+    "charts": "Recharts or Shadcn Charts. Use primary green for Income, Terracotta for Expenses. No background grid lines.",
+    "dialogs": "Used for adding dynamic subcategories. Clean backdrop blur.",
+    "sidebar": "Fixed left navigation on desktop, hamburger on mobile."
+  },
+  "icons": {
+    "library": "@phosphor-icons/react",
+    "installation": "yarn add @phosphor-icons/react",
+    "style": "Duotone or Regular weight to match the minimal aesthetic."
+  },
+  "media_urls": {
+    "login_hero_bg": {
+      "url": "https://images.unsplash.com/photo-1760105900163-97964e25c252?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1Nzd8MHwxfHNlYXJjaHwxfHxhYnN0cmFjdCUyMHdhcm0lMjBlYXJ0aCUyMHRvbmUlMjBiYWNrZ3JvdW5kfGVufDB8fHx8MTc3NDkyNzkxMHww&ixlib=rb-4.1.0&q=85",
+      "description": "Dark green fading to light orange gradient. Use as a background for the authentication/login page with a 40% white overlay.",
+      "category": "background"
+    },
+    "premium_banner": {
+      "url": "https://images.pexels.com/photos/11391951/pexels-photo-11391951.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "description": "Plant growing from stacked silver coins. Use for the Premium Feature upgrade section or empty state.",
+      "category": "feature_image"
+    },
+    "avatar_default": {
+      "url": "https://images.unsplash.com/photo-1589220286904-3dcef62c68ee?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjY2NjV8MHwxfHNlYXJjaHwxfHxwcm9mZXNzaW9uYWwlMjB1c2VyJTIwYXZhdGFyJTIwZmFjZXxlbnwwfHx8fDE3NzQ5Mjc5MTF8MA&ixlib=rb-4.1.0&q=85",
+      "description": "Professional user avatar for profile header.",
+      "category": "avatar"
+    },
+    "credit_card_graphic": {
+      "url": "https://images.unsplash.com/photo-1664490697404-5c84e8829f49?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2Nzh8MHwxfHNlYXJjaHwyfHxtb2Rlcm4lMjBwcmVtaXVtJTIwY3JlZGl0JTIwY2FyZHxlbnwwfHx8fDE3NzQ5Mjc5MTF8MA&ixlib=rb-4.1.0&q=85",
+      "description": "Modern premium credit card detail. Use as a decorative element in the Payment Integration / Stripe UI.",
+      "category": "ui_element"
+    }
+  },
+  "motion_accessibility": {
+    "hover_states": "-translate-y-1 on metric cards. Lighter hue for active buttons.",
+    "transitions": "transition-all duration-200 ease-in-out",
+    "accessibility": "All text must pass APCA/WCAG. Decorative images must have aria-hidden=\"true\"."
+  },
+  "testing": {
+    "attributes": [
+      "All interactive and key informational elements MUST include a data-testid attribute.",
+      "Convention: kebab-case, role-based. Example: data-testid=\"login-form-submit-button\"."
+    ]
+  },
+  "instructions_to_main_agent": [
+    "Install Cabinet Grotesk and Manrope from Google Fonts or a custom font provider.",
+    "Implement the authentication flow (Login/Register) using the login_hero_bg image.",
+    "Build the dashboard layout with a Sidebar and a Top Header.",
+    "Create the specific 23 expense categories as a predefined list, allowing dynamic addition.",
+    "Use standard HTML inputs if Shadcn is missing, but style them tightly matching the guidelines.",
+    "Do NOT use generic blue colors. Stick strictly to the Organic & Earthy palette provided.",
+    "Ensure all data-testids are added to interactive components for testing."
+  ]
+}
