@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { DollarSign, User, Mail, Phone, ArrowLeft, Crown } from 'lucide-react';
+import { DollarSign, User, Mail, Phone, ArrowLeft, Crown, LogOut } from 'lucide-react';
 import { toast } from 'sonner';
 
 const ProfilePage = () => {
   const navigate = useNavigate();
-  const { user, updateProfile } = useAuth();
+  const { user, updateProfile, logout } = useAuth();
   const [formData, setFormData] = useState({
     first_name: user?.first_name || '',
     last_name: user?.last_name || '',
@@ -24,6 +24,12 @@ const ProfilePage = () => {
       toast.error(result.error);
     }
     setLoading(false);
+  };
+
+  const handleLogout = async () => {
+    await logout();
+    toast.success('Logged out successfully');
+    navigate('/login');
   };
 
   return (
@@ -136,6 +142,16 @@ const ProfilePage = () => {
                 className="btn-primary w-full"
               >
                 {loading ? 'Saving...' : 'Save Changes'}
+              </button>
+
+              <button
+                data-testid="profile-logout-btn"
+                type="button"
+                onClick={handleLogout}
+                className="w-full mt-4 flex items-center justify-center space-x-2 px-6 py-3 bg-red-50 text-red-600 rounded-lg font-semibold hover:bg-red-100 transition"
+              >
+                <LogOut className="w-5 h-5" />
+                <span>Logout</span>
               </button>
             </form>
           </div>
