@@ -137,8 +137,8 @@ class UserResponse(BaseModel):
 
 class IncomeEntry(BaseModel):
     amount: float
-    description: str
-    date: str  # format: MM:DD:YYYY
+    description: Optional[str] = ""
+    date: str  # format: YYYY-MM-DD (from date picker)
 
 class IncomeResponse(BaseModel):
     id: str
@@ -152,8 +152,8 @@ class ExpenseEntry(BaseModel):
     category: str
     subcategory: Optional[str] = None
     amount: float
-    description: str
-    date: str  # format: MM:DD:YYYY
+    description: Optional[str] = ""
+    date: str  # format: YYYY-MM-DD (from date picker)
     cost_type: Optional[str] = "unspecified"  # fixed, variable, unspecified
 
 class ExpenseResponse(BaseModel):
@@ -431,16 +431,31 @@ async def delete_expense(expense_id: str, user: dict = Depends(get_current_user)
 # Dashboard Summary
 @api_router.get("/dashboard/summary")
 async def get_dashboard_summary(user: dict = Depends(get_current_user)):
-    income_entries = await db.income.find({"user_id": user["_id"]}, {"_id": 0}).to_list(10000)
-    expense_entries = await db.expenses.find({"user_id": user["_id"]}, {"_id": 0}).to_list(10000)
+    income_entries = await db.income.find({"user_id": user["_id"]}, {"_id": 0}).sort("date", 1).to_list(10000)
+    expense_entries = await db.expenses.find({"user_id": user["_id"]}, {"_id": 0}).sort("date", 1).to_list(10000)
+    
+    # Get earliest income date to filter expenses
+    earliest_income_date = None
+    if income_entries:
+        earliest_income_date = income_entries[0]["date"]
+    
+    # Filter expenses: only include if date >= earliest income date
+    valid_expenses = []
+    if earliest_income_date:
+        for expense in expense_entries:
+            if expense["date"] >= earliest_income_date:
+                valid_expenses.append(expense)
+    else:
+        # No income yet, don't count any expenses in totals/graphs
+        valid_expenses = []
     
     total_income = sum(entry["amount"] for entry in income_entries)
-    total_expenses = sum(entry["amount"] for entry in expense_entries)
+    total_expenses = sum(entry["amount"] for entry in valid_expenses)
     balance = total_income - total_expenses
     
-    # Expense by category
+    # Expense by category (only valid expenses)
     expense_by_category = {}
-    for entry in expense_entries:
+    for entry in valid_expenses:
         category = entry["category"]
         if category not in expense_by_category:
             expense_by_category[category] = 0
@@ -450,9 +465,10 @@ async def get_dashboard_summary(user: dict = Depends(get_current_user)):
         "total_income": total_income,
         "total_expenses": total_expenses,
         "balance": balance,
-        "recent_income": income_entries[:5],
-        "recent_expenses": expense_entries[:5],
-        "expense_by_category": expense_by_category
+        "recent_income": income_entries[-5:][::-1] if income_entries else [],
+        "recent_expenses": expense_entries[-5:][::-1] if expense_entries else [],
+        "expense_by_category": expense_by_category,
+        "has_income": len(income_entries) > 0
     }
 
 # Get expense categories

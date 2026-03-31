@@ -106,28 +106,28 @@ const Dashboard = () => {
       <main className="container mx-auto px-6 py-8">
         {/* Summary Cards */}
         <div className="grid md:grid-cols-3 gap-6 mb-8">
-          <div data-testid="total-income-card" className="income-card">
+          <div data-testid="total-income-card" className="income-card\" style={{background: 'linear-gradient(135deg, #D1FAE5 0%, #A7F3D0 100%)', borderLeft: '4px solid #10B981'}}>
             <div className="flex items-center justify-between mb-2">
               <h3 className="text-sm font-semibold text-gray-600">Total Income</h3>
-              <TrendingUp className="w-5 h-5 text-blue-600" />
+              <TrendingUp className="w-5 h-5 text-green-600" />
             </div>
-            <p className="text-3xl font-bold text-gray-900">${summary?.total_income?.toFixed(2) || '0.00'}</p>
+            <p className="text-3xl font-bold text-green-700\">${summary?.total_income?.toFixed(2) || '0.00'}</p>
           </div>
 
-          <div data-testid="total-expenses-card" className="expense-card">
+          <div data-testid="total-expenses-card" className="expense-card\" style={{background: 'linear-gradient(135deg, #FEE2E2 0%, #FECACA 100%)', borderLeft: '4px solid #EF4444'}}>
             <div className="flex items-center justify-between mb-2">
               <h3 className="text-sm font-semibold text-gray-600">Total Expenses</h3>
               <TrendingDown className="w-5 h-5 text-red-600" />
             </div>
-            <p className="text-3xl font-bold text-gray-900">${summary?.total_expenses?.toFixed(2) || '0.00'}</p>
+            <p className="text-3xl font-bold text-red-700\">${summary?.total_expenses?.toFixed(2) || '0.00'}</p>
           </div>
 
-          <div data-testid="balance-card" className="stat-card">
+          <div data-testid="balance-card" className="stat-card\" style={{background: 'linear-gradient(135deg, #DBEAFE 0%, #BFDBFE 100%)', borderLeft: '4px solid #3B82F6'}}>
             <div className="flex items-center justify-between mb-2">
               <h3 className="text-sm font-semibold text-gray-600">Balance</h3>
-              <DollarSign className="w-5 h-5 text-green-600" />
+              <DollarSign className="w-5 h-5 text-blue-600" />
             </div>
-            <p className={`text-3xl font-bold ${summary?.balance >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+            <p className={`text-3xl font-bold ${summary?.balance >= 0 ? 'text-blue-700' : 'text-red-600'}`}>
               ${summary?.balance?.toFixed(2) || '0.00'}
             </p>
           </div>
@@ -154,6 +154,11 @@ const Dashboard = () => {
         </div>
 
         {/* Charts */}
+        {!summary?.has_income && (
+          <div className="bg-yellow-50 border-l-4 border-yellow-400 p-4 mb-6 rounded">
+            <p className="text-yellow-800 font-medium">💡 Tip: Add your income first! Expenses will only appear in charts once you have income entries.</p>
+          </div>
+        )}
         {chartData.length > 0 && (
           <div className="grid md:grid-cols-2 gap-6 mb-8">
             <div className="card">
@@ -287,7 +292,8 @@ const RecentExpenses = ({ expenses, onRefresh }) => {
 
 // Income Modal
 const IncomeModal = ({ onClose, onSuccess }) => {
-  const [formData, setFormData] = useState({ amount: '', description: '', date: '' });
+  const today = new Date().toISOString().split('T')[0];
+  const [formData, setFormData] = useState({ amount: '', description: '', date: today });
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e) => {
@@ -311,7 +317,7 @@ const IncomeModal = ({ onClose, onSuccess }) => {
         <h3 className="text-xl font-bold text-gray-900 mb-4">Add Income</h3>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-2">Amount ($)</label>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">Amount ($) *</label>
             <input
               data-testid="income-amount-input"
               type="number"
@@ -324,7 +330,7 @@ const IncomeModal = ({ onClose, onSuccess }) => {
             />
           </div>
           <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-2">Description</label>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">Description (Optional)</label>
             <input
               data-testid="income-description-input"
               type="text"
@@ -332,18 +338,16 @@ const IncomeModal = ({ onClose, onSuccess }) => {
               onChange={(e) => setFormData({ ...formData, description: e.target.value })}
               className="input-field"
               placeholder="Salary, Freelance, etc."
-              required
             />
           </div>
           <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-2">Date (MM:DD:YYYY)</label>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">Date *</label>
             <input
               data-testid="income-date-input"
-              type="text"
+              type="date"
               value={formData.date}
               onChange={(e) => setFormData({ ...formData, date: e.target.value })}
               className="input-field"
-              placeholder="01:15:2026"
               required
             />
           </div>
@@ -373,7 +377,8 @@ const IncomeModal = ({ onClose, onSuccess }) => {
 
 // Expense Modal
 const ExpenseModal = ({ categories, onClose, onSuccess }) => {
-  const [formData, setFormData] = useState({ category: '', subcategory: '', amount: '', description: '', date: '' });
+  const today = new Date().toISOString().split('T')[0];
+  const [formData, setFormData] = useState({ category: '', subcategory: '', amount: '', description: '', date: today });
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e) => {
@@ -399,7 +404,7 @@ const ExpenseModal = ({ categories, onClose, onSuccess }) => {
         <h3 className="text-xl font-bold text-gray-900 mb-4">Add Expense</h3>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-2">Category</label>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">Category *</label>
             <select
               data-testid="expense-category-select"
               value={formData.category}
@@ -430,7 +435,7 @@ const ExpenseModal = ({ categories, onClose, onSuccess }) => {
             </div>
           )}
           <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-2">Amount ($)</label>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">Amount ($) *</label>
             <input
               data-testid="expense-amount-input"
               type="number"
@@ -443,7 +448,7 @@ const ExpenseModal = ({ categories, onClose, onSuccess }) => {
             />
           </div>
           <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-2">Description</label>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">Description (Optional)</label>
             <input
               data-testid="expense-description-input"
               type="text"
@@ -451,18 +456,16 @@ const ExpenseModal = ({ categories, onClose, onSuccess }) => {
               onChange={(e) => setFormData({ ...formData, description: e.target.value })}
               className="input-field"
               placeholder="Grocery shopping, Rent, etc."
-              required
             />
           </div>
           <div>
-            <label className="block text-sm font-semibold text-gray-700 mb-2">Date (MM:DD:YYYY)</label>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">Date *</label>
             <input
               data-testid="expense-date-input"
-              type="text"
+              type="date"
               value={formData.date}
               onChange={(e) => setFormData({ ...formData, date: e.target.value })}
               className="input-field"
-              placeholder="01:15:2026"
               required
             />
           </div>
