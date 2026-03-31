@@ -148,15 +148,15 @@ const PremiumPage = () => {
                 <Crown className="w-10 h-10" />
                 <h3 className="text-3xl font-bold">Annual Plan</h3>
               </div>
-              <p className="text-lg opacity-90 mb-2">Get ALL Tier 2 + Tier 3 features for one low price</p>
-              <div className="flex items-baseline space-x-3">
+              <p className="text-lg opacity-90 mb-3">Get ALL Tier 2 + Tier 3 features for one low price</p>
+              <div className="flex items-baseline space-x-2 mb-2">
                 <span className="text-5xl font-bold">$9.99</span>
                 <span className="text-xl">/month</span>
-                <span className="text-sm opacity-75">($119.88/year)</span>
               </div>
-              <p className="text-sm mt-2 opacity-90">Save $36/year vs Tier 3 monthly!</p>
+              <p className="text-base opacity-95 mb-1">Billed annually at <span className="font-bold">$119.88/year</span></p>
+              <p className="text-sm mt-2 bg-white/20 inline-block px-3 py-1 rounded-full font-semibold">💰 Save $36/year vs Tier 3 monthly!</p>
             </div>
-            <button data-testid="annual-upgrade-btn" onClick={() => handleUpgrade('annual')} disabled={loading && selectedTier === 'annual'} className="bg-white text-yellow-600 px-8 py-4 rounded-lg font-bold text-lg hover:shadow-xl transition">
+            <button data-testid="annual-upgrade-btn" onClick={() => handleUpgrade('annual')} disabled={loading && selectedTier === 'annual'} className="bg-white text-yellow-600 px-8 py-4 rounded-lg font-bold text-lg hover:shadow-xl transition whitespace-nowrap">
               {loading && selectedTier === 'annual' ? 'Processing...' : 'Get Annual Plan'}
             </button>
           </div>
