@@ -71,7 +71,7 @@ const Dashboard = () => {
               <h1 className="text-2xl font-bold text-gray-900">BuddyGet</h1>
             </div>
             <div className="flex items-center space-x-4">
-              {!user?.is_premium && (
+              {user?.subscription_tier === 'free' && (
                 <button
                   data-testid="upgrade-premium-btn"
                   onClick={() => navigate('/premium')}

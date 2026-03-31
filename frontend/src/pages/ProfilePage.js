@@ -52,7 +52,7 @@ const ProfilePage = () => {
       <main className="container mx-auto px-6 py-8">
         <div className="max-w-2xl mx-auto">
           {/* Premium Badge */}
-          {user?.is_premium && (
+          {user?.subscription_tier !== 'free' && (
             <div data-testid="premium-badge" className="bg-gradient-to-r from-yellow-400 to-yellow-600 text-white p-4 rounded-lg mb-6 flex items-center space-x-3">
               <Crown className="w-8 h-8" />
               <div>
@@ -141,7 +141,7 @@ const ProfilePage = () => {
           </div>
 
           {/* Premium Upgrade CTA */}
-          {!user?.is_premium && (
+          {user?.subscription_tier === 'free' && (
             <div className="card mt-6 bg-gradient-to-r from-green-600 to-blue-600 text-white">
               <div className="flex items-center justify-between">
                 <div>
