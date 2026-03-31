@@ -875,10 +875,16 @@ async def stripe_webhook(request: Request):
 app.include_router(api_router)
 
 # CORS
+cors_origins = os.environ.get('CORS_ORIGINS', '*')
+if cors_origins == '*':
+    allow_origins_list = ['*']
+else:
+    allow_origins_list = cors_origins.split(',')
+
 app.add_middleware(
     CORSMiddleware,
-    allow_credentials=True,
-    allow_origins=[os.environ.get('FRONTEND_URL', 'http://localhost:3000')],
+    allow_credentials=True if cors_origins != '*' else False,
+    allow_origins=allow_origins_list,
     allow_methods=["*"],
     allow_headers=["*"],
 )
