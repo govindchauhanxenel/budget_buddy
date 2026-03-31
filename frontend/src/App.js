@@ -11,6 +11,8 @@ import ProfilePage from './pages/ProfilePage';
 import PremiumPage from './pages/PremiumPage';
 import PaymentSuccess from './pages/PaymentSuccess';
 import PaymentCancel from './pages/PaymentCancel';
+import Tier2Features from './pages/Tier2Features';
+import Tier3Forecasting from './pages/Tier3Forecasting';
 import './App.css';
 
 function App() {
@@ -25,6 +27,8 @@ function App() {
           <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
           <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
           <Route path="/premium" element={<ProtectedRoute><PremiumPage /></ProtectedRoute>} />
+          <Route path="/tier2" element={<ProtectedRoute><Tier2Features /></ProtectedRoute>} />
+          <Route path="/tier3" element={<ProtectedRoute><Tier3Forecasting /></ProtectedRoute>} />
           <Route path="/payment/success" element={<ProtectedRoute><PaymentSuccess /></ProtectedRoute>} />
           <Route path="/payment/cancel" element={<ProtectedRoute><PaymentCancel /></ProtectedRoute>} />
         </Routes>

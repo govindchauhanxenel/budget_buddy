@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import axios from 'axios';
 import { toast } from 'sonner';
-import { DollarSign, PlusCircle, TrendingUp, TrendingDown, LogOut, User, Crown, Trash2, Calendar } from 'lucide-react';
+import { DollarSign, PlusCircle, TrendingUp, TrendingDown, LogOut, User, Crown, Trash2, Calendar, Star, Target } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
@@ -134,7 +134,7 @@ const Dashboard = () => {
         </div>
 
         {/* Action Buttons */}
-        <div className="flex space-x-4 mb-8">
+        <div className="flex flex-wrap gap-4 mb-8">
           <button
             data-testid="add-income-btn"
             onClick={() => setShowIncomeModal(true)}
@@ -151,6 +151,28 @@ const Dashboard = () => {
             <PlusCircle className="w-5 h-5" />
             <span>Add Expense</span>
           </button>
+          
+          {/* Tier 2 Button */}
+          {(user?.subscription_tier === 'tier2' || user?.subscription_tier === 'tier3' || user?.subscription_tier === 'annual') && (
+            <button
+              onClick={() => navigate('/tier2')}
+              className="flex items-center space-x-2 px-6 py-3 bg-gradient-to-r from-blue-500 to-blue-600 text-white rounded-lg font-semibold hover:shadow-lg transition"
+            >
+              <Star className="w-5 h-5" />
+              <span>Tier 2 Features</span>
+            </button>
+          )}
+          
+          {/* Tier 3 Button */}
+          {(user?.subscription_tier === 'tier3' || user?.subscription_tier === 'annual') && (
+            <button
+              onClick={() => navigate('/tier3')}
+              className="flex items-center space-x-2 px-6 py-3 bg-gradient-to-r from-green-500 to-green-600 text-white rounded-lg font-semibold hover:shadow-lg transition"
+            >
+              <Target className="w-5 h-5" />
+              <span>Financial Forecasting</span>
+            </button>
+          )}
         </div>
 
         {/* Charts */}
