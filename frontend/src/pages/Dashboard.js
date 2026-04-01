@@ -49,7 +49,12 @@ const Dashboard = () => {
   };
 
   const handlePrint = () => {
-    window.print();
+    // Verify we're on the right page
+    console.log('Printing Dashboard - URL:', window.location.pathname);
+    // Small delay to ensure page is fully rendered
+    setTimeout(() => {
+      window.print();
+    }, 100);
   };
 
   const COLORS = ['#10B981', '#3B82F6', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#14B8A6', '#F97316'];
