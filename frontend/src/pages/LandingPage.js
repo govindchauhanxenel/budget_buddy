@@ -20,7 +20,7 @@ const LandingPage = () => {
         <div className="flex justify-between items-center">
           <div className="flex items-center space-x-2">
             <DollarSign className="w-8 h-8 text-green-600" />
-            <h1 className="text-2xl font-bold text-gray-900">BuddyGet</h1>
+            <h1 className="text-2xl font-bold text-gray-900">Budget Fast</h1>
           </div>
           <div className="flex space-x-4">
             <button
@@ -51,7 +51,7 @@ const LandingPage = () => {
             </span>
           </h2>
           <p className="text-xl text-gray-600 mb-8 max-w-2xl mx-auto">
-            BuddyGet is your easy-to-use budget tool that helps you track income, manage expenses, and achieve your financial goals.
+            Budget Fast is your easy-to-use budget tool that helps you track income, manage expenses, and achieve your financial goals.
           </p>
           <button
             data-testid="hero-cta-btn"
@@ -120,7 +120,7 @@ const LandingPage = () => {
       {/* Footer */}
       <footer className="container mx-auto px-6 py-8 border-t border-gray-200">
         <div className="text-center text-gray-600">
-          <p>&copy; 2026 BuddyGet. All rights reserved.</p>
+          <p>&copy; 2026 Budget Fast. All rights reserved.</p>
         </div>
       </footer>
     </div>

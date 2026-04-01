@@ -68,7 +68,7 @@ const Dashboard = () => {
           <div className="flex justify-between items-center">
             <div className="flex items-center space-x-2">
               <DollarSign className="w-8 h-8 text-green-600" />
-              <h1 className="text-2xl font-bold text-gray-900">BuddyGet</h1>
+              <h1 className="text-2xl font-bold text-gray-900">Budget Fast</h1>
             </div>
             <div className="flex items-center space-x-4">
               {user?.subscription_tier === 'free' && (
@@ -106,7 +106,7 @@ const Dashboard = () => {
       <main className="container mx-auto px-6 py-8">
         {/* Print Header - Only visible when printing */}
         <div className="hidden print-header">
-          <h1>BuddyGet Dashboard</h1>
+          <h1>Budget Fast Dashboard</h1>
           <p>Generated on {new Date().toLocaleDateString()}</p>
           <p>User: {user?.first_name} {user?.last_name}</p>
         </div>

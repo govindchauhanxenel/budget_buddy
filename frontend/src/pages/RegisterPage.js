@@ -47,7 +47,7 @@ const RegisterPage = () => {
         <div className="text-center mb-8">
           <div className="flex items-center justify-center space-x-2 mb-4">
             <DollarSign className="w-10 h-10 text-green-600" />
-            <h1 className="text-3xl font-bold text-gray-900">BuddyGet</h1>
+            <h1 className="text-3xl font-bold text-gray-900">Budget Fast</h1>
           </div>
           <h2 className="text-2xl font-bold text-gray-900">Create Your Account</h2>
           <p className="text-gray-600 mt-2">Start managing your budget today</p>

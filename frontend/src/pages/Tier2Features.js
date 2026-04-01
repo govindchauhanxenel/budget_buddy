@@ -106,7 +106,7 @@ const Tier2Features = () => {
           <div className="flex justify-between items-center">
             <div className="flex items-center space-x-2">
               <DollarSign className="w-8 h-8 text-green-600" />
-              <h1 className="text-2xl font-bold text-gray-900">BuddyGet - Tier 2 Features</h1>
+              <h1 className="text-2xl font-bold text-gray-900">Budget Fast - Tier 2 Features</h1>
             </div>
             <div className="flex items-center space-x-4">
               <button onClick={() => navigate('/dashboard')} className="flex items-center space-x-2 px-4 py-2 hover:bg-gray-100 rounded-lg transition">

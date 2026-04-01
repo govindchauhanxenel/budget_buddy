@@ -49,7 +49,7 @@ const PremiumPage = () => {
         <div className="flex justify-between items-center">
           <div className="flex items-center space-x-2">
             <DollarSign className="w-8 h-8 text-green-600" />
-            <h1 className="text-2xl font-bold text-gray-900">BuddyGet</h1>
+            <h1 className="text-2xl font-bold text-gray-900">Budget Fast</h1>
           </div>
           <button data-testid="premium-back-btn" onClick={() => navigate('/dashboard')} className="flex items-center space-x-2 px-4 py-2 hover:bg-gray-100 rounded-lg transition">
             <ArrowLeft className="w-5 h-5 text-gray-600" />

@@ -233,7 +233,7 @@ async def startup_event():
 # Root endpoint
 @api_router.get("/")
 async def root():
-    return {"message": "BuddyGet API is running"}
+    return {"message": "Budget Fast API is running"}
 
 # Auth Endpoints
 @api_router.post("/auth/register")

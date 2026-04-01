@@ -40,7 +40,7 @@ const ProfilePage = () => {
           <div className="flex justify-between items-center">
             <div className="flex items-center space-x-2">
               <DollarSign className="w-8 h-8 text-green-600" />
-              <h1 className="text-2xl font-bold text-gray-900">BuddyGet</h1>
+              <h1 className="text-2xl font-bold text-gray-900">Budget Fast</h1>
             </div>
             <button
               data-testid="back-to-dashboard-btn"
