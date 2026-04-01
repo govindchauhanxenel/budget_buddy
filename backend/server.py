@@ -560,7 +560,7 @@ async def get_tallying_report(user: dict = Depends(get_current_user)):
         try:
             month_year = expense["date"].split(":")[0] + "/2026"  # Get MM/YYYY
             category_data[cat]["by_month"][month_year] += expense["amount"]
-        except:
+        except (KeyError, IndexError, ValueError):
             pass
     
     return dict(category_data)
@@ -588,14 +588,14 @@ async def get_spending_analysis(user: dict = Depends(get_current_user)):
         try:
             month = income["date"].split(":")[0] + "/2026"
             monthly_data[month]["income"] += income["amount"]
-        except:
+        except (KeyError, IndexError, ValueError):
             pass
     
     for expense in expenses:
         try:
             month = expense["date"].split(":")[0] + "/2026"
             monthly_data[month]["expenses"] += expense["amount"]
-        except:
+        except (KeyError, IndexError, ValueError):
             pass
     
     return {
