@@ -384,7 +384,7 @@ async def create_income(income: IncomeEntry, user: dict = Depends(get_current_us
 
 @api_router.get("/income")
 async def get_income(user: dict = Depends(get_current_user)):
-    income_entries = await db.income.find({"user_id": user["_id"]}, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    income_entries = await db.income.find({"user_id": user["_id"]}, {"_id": 0}).sort("created_at", -1).to_list(500)
     return income_entries
 
 @api_router.delete("/income/{income_id}")
@@ -418,7 +418,7 @@ async def create_expense(expense: ExpenseEntry, user: dict = Depends(get_current
 
 @api_router.get("/expenses")
 async def get_expenses(user: dict = Depends(get_current_user)):
-    expense_entries = await db.expenses.find({"user_id": user["_id"]}, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    expense_entries = await db.expenses.find({"user_id": user["_id"]}, {"_id": 0}).sort("created_at", -1).to_list(500)
     return expense_entries
 
 @api_router.delete("/expenses/{expense_id}")
@@ -431,8 +431,9 @@ async def delete_expense(expense_id: str, user: dict = Depends(get_current_user)
 # Dashboard Summary
 @api_router.get("/dashboard/summary")
 async def get_dashboard_summary(user: dict = Depends(get_current_user)):
-    income_entries = await db.income.find({"user_id": user["_id"]}, {"_id": 0}).sort("date", 1).to_list(10000)
-    expense_entries = await db.expenses.find({"user_id": user["_id"]}, {"_id": 0}).sort("date", 1).to_list(10000)
+    # Fetch last 1000 entries for performance
+    income_entries = await db.income.find({"user_id": user["_id"]}, {"_id": 0}).sort("date", 1).to_list(1000)
+    expense_entries = await db.expenses.find({"user_id": user["_id"]}, {"_id": 0}).sort("date", 1).to_list(1000)
     
     # Get earliest income date to filter expenses
     earliest_income_date = None
@@ -551,7 +552,8 @@ async def get_tallying_report(user: dict = Depends(get_current_user)):
         return {"error": "No categories selected for tallying"}
     
     selected_cats = prefs["selected_categories"]
-    expenses = await db.expenses.find({"user_id": user["_id"], "category": {"$in": selected_cats}}, {"_id": 0}).to_list(10000)
+    # Fetch last 1000 expenses for performance
+    expenses = await db.expenses.find({"user_id": user["_id"], "category": {"$in": selected_cats}}, {"_id": 0}).to_list(1000)
     
     # Group by category and month
     from collections import defaultdict
@@ -577,7 +579,8 @@ async def get_spending_analysis(user: dict = Depends(get_current_user)):
     if not check_tier_access(user, "tier2"):
         raise HTTPException(status_code=403, detail="This feature requires Tier 2 or higher subscription")
     
-    expenses = await db.expenses.find({"user_id": user["_id"]}, {"_id": 0}).to_list(10000)
+    # Fetch last 1000 entries for performance
+    expenses = await db.expenses.find({"user_id": user["_id"]}, {"_id": 0}).to_list(1000)
     
     # Analyze fixed vs variable
     fixed_total = sum(e["amount"] for e in expenses if e.get("cost_type") == "fixed")
@@ -588,7 +591,8 @@ async def get_spending_analysis(user: dict = Depends(get_current_user)):
     from collections import defaultdict
     monthly_data = defaultdict(lambda: {"income": 0, "expenses": 0})
     
-    income_entries = await db.income.find({"user_id": user["_id"]}, {"_id": 0}).to_list(10000)
+    # Fetch last 1000 entries for performance
+    income_entries = await db.income.find({"user_id": user["_id"]}, {"_id": 0}).to_list(1000)
     for income in income_entries:
         try:
             month = income["date"].split(":")[0] + "/2026"
