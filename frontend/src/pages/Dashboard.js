@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import axios from 'axios';
 import { toast } from 'sonner';
-import { DollarSign, PlusCircle, TrendingUp, TrendingDown, LogOut, User, Crown, Trash2, Calendar, Star, Target } from 'lucide-react';
+import { DollarSign, PlusCircle, TrendingUp, TrendingDown, LogOut, User, Crown, Trash2, Calendar, Star, Target, Printer } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
@@ -48,6 +48,10 @@ const Dashboard = () => {
     navigate('/login');
   };
 
+  const handlePrint = () => {
+    window.print();
+  };
+
   const COLORS = ['#10B981', '#3B82F6', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#14B8A6', '#F97316'];
 
   const chartData = summary?.expense_by_category ? Object.entries(summary.expense_by_category).map(([name, value]) => ({ name, value })) : [];
@@ -63,7 +67,7 @@ const Dashboard = () => {
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
-      <header className="bg-white border-b border-gray-200">
+      <header className="bg-white border-b border-gray-200 no-print">
         <div className="container mx-auto px-6 py-4">
           <div className="flex justify-between items-center">
             <div className="flex items-center space-x-2">
@@ -71,6 +75,14 @@ const Dashboard = () => {
               <h1 className="text-2xl font-bold text-gray-900">BuddyGet</h1>
             </div>
             <div className="flex items-center space-x-4">
+              <button
+                data-testid="print-dashboard-btn"
+                onClick={handlePrint}
+                className="flex items-center space-x-2 px-4 py-2 hover:bg-gray-100 rounded-lg transition"
+              >
+                <Printer className="w-5 h-5 text-gray-600" />
+                <span className="text-gray-700 font-medium">Print</span>
+              </button>
               {user?.subscription_tier === 'free' && (
                 <button
                   data-testid="upgrade-premium-btn"
@@ -104,6 +116,13 @@ const Dashboard = () => {
 
       {/* Main Content */}
       <main className="container mx-auto px-6 py-8">
+        {/* Print Header - Only visible when printing */}
+        <div className="hidden print-header">
+          <h1>BuddyGet Dashboard</h1>
+          <p>Generated on {new Date().toLocaleDateString()}</p>
+          <p>User: {user?.first_name} {user?.last_name}</p>
+        </div>
+
         {/* Summary Cards */}
         <div className="grid md:grid-cols-3 gap-6 mb-8">
           <div data-testid="total-income-card" className="income-card\" style={{background: 'linear-gradient(135deg, #D1FAE5 0%, #A7F3D0 100%)', borderLeft: '4px solid #10B981'}}>
@@ -134,7 +153,7 @@ const Dashboard = () => {
         </div>
 
         {/* Action Buttons */}
-        <div className="flex flex-wrap gap-4 mb-8">
+        <div className="flex flex-wrap gap-4 mb-8 no-print">
           <button
             data-testid="add-income-btn"
             onClick={() => setShowIncomeModal(true)}

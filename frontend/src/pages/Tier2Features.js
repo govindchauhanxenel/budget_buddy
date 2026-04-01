@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import axios from 'axios';
 import { toast } from 'sonner';
-import { DollarSign, ArrowLeft, TrendingUp, Target, PieChart, Tag } from 'lucide-react';
+import { DollarSign, ArrowLeft, TrendingUp, Target, PieChart, Tag, Printer } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart as RePieChart, Pie, Cell, Legend } from 'recharts';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
@@ -101,30 +101,41 @@ const Tier2Features = () => {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <header className="bg-white border-b border-gray-200">
+      <header className="bg-white border-b border-gray-200 no-print">
         <div className="container mx-auto px-6 py-4">
           <div className="flex justify-between items-center">
             <div className="flex items-center space-x-2">
               <DollarSign className="w-8 h-8 text-green-600" />
               <h1 className="text-2xl font-bold text-gray-900">BuddyGet - Tier 2 Features</h1>
             </div>
-            <button onClick={() => navigate('/dashboard')} className="flex items-center space-x-2 px-4 py-2 hover:bg-gray-100 rounded-lg transition">
-              <ArrowLeft className="w-5 h-5 text-gray-600" />
-              <span className="text-gray-700 font-medium">Back to Dashboard</span>
-            </button>
+            <div className="flex items-center space-x-4">
+              <button onClick={() => window.print()} className="flex items-center space-x-2 px-4 py-2 hover:bg-gray-100 rounded-lg transition">
+                <Printer className="w-5 h-5 text-gray-600" />
+                <span className="text-gray-700 font-medium">Print Report</span>
+              </button>
+              <button onClick={() => navigate('/dashboard')} className="flex items-center space-x-2 px-4 py-2 hover:bg-gray-100 rounded-lg transition">
+                <ArrowLeft className="w-5 h-5 text-gray-600" />
+                <span className="text-gray-700 font-medium">Back to Dashboard</span>
+              </button>
+            </div>
           </div>
         </div>
       </header>
 
       <main className="container mx-auto px-6 py-8">
+        {/* Print Header */}
+        <div className="hidden print-header">
+          <h1>Tier 2 Analysis Report</h1>
+          <p>Generated on {new Date().toLocaleDateString()}</p>
+        </div>
         {/* Category Selection */}
         <div className="card mb-8">
           <div className="flex items-center space-x-3 mb-4">
             <Target className="w-6 h-6 text-blue-600" />
             <h2 className="text-2xl font-bold text-gray-900">Select 3 Categories to Track</h2>
           </div>
-          <p className="text-gray-600 mb-4">Choose up to 3 expense categories for detailed monthly tallying and analysis</p>
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+          <p className="text-gray-600 mb-4 no-print">Choose up to 3 expense categories for detailed monthly tallying and analysis</p>
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-3 no-print">
             {Object.keys(categories).map((category) => (
               <button
                 key={category}

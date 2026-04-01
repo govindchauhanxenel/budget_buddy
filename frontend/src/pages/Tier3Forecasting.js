@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import axios from 'axios';
 import { toast } from 'sonner';
-import { DollarSign, ArrowLeft, Target, TrendingUp, AlertCircle, CheckCircle, XCircle } from 'lucide-react';
+import { DollarSign, ArrowLeft, Target, TrendingUp, AlertCircle, CheckCircle, XCircle, Printer } from 'lucide-react';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
@@ -58,22 +58,33 @@ const Tier3Forecasting = () => {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <header className="bg-white border-b border-gray-200">
+      <header className="bg-white border-b border-gray-200 no-print">
         <div className="container mx-auto px-6 py-4">
           <div className="flex justify-between items-center">
             <div className="flex items-center space-x-2">
               <DollarSign className="w-8 h-8 text-green-600" />
               <h1 className="text-2xl font-bold text-gray-900">Financial Forecasting</h1>
             </div>
-            <button onClick={() => navigate('/dashboard')} className="flex items-center space-x-2 px-4 py-2 hover:bg-gray-100 rounded-lg transition">
-              <ArrowLeft className="w-5 h-5 text-gray-600" />
-              <span className="text-gray-700 font-medium">Back to Dashboard</span>
-            </button>
+            <div className="flex items-center space-x-4">
+              <button onClick={() => window.print()} className="flex items-center space-x-2 px-4 py-2 hover:bg-gray-100 rounded-lg transition">
+                <Printer className="w-5 h-5 text-gray-600" />
+                <span className="text-gray-700 font-medium">Print Forecast</span>
+              </button>
+              <button onClick={() => navigate('/dashboard')} className="flex items-center space-x-2 px-4 py-2 hover:bg-gray-100 rounded-lg transition">
+                <ArrowLeft className="w-5 h-5 text-gray-600" />
+                <span className="text-gray-700 font-medium">Back to Dashboard</span>
+              </button>
+            </div>
           </div>
         </div>
       </header>
 
       <main className="container mx-auto px-6 py-8">
+        {/* Print Header */}
+        <div className="hidden print-header">
+          <h1>Financial Forecast Report</h1>
+          <p>Generated on {new Date().toLocaleDateString()}</p>
+        </div>
         {/* Current Spending Overview */}
         {currentSpending && (
           <div className="card mb-8">
@@ -120,7 +131,7 @@ const Tier3Forecasting = () => {
             <h2 className="text-2xl font-bold text-gray-900">Your Savings Goals</h2>
             <button 
               onClick={() => setShowGoalForm(true)}
-              className="btn-primary"
+              className="btn-primary no-print"
             >
               + Create New Goal
             </button>
