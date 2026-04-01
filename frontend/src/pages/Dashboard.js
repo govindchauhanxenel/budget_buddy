@@ -49,12 +49,12 @@ const Dashboard = () => {
   };
 
   const handlePrint = () => {
-    // Verify we're on the right page
-    console.log('Printing Dashboard - URL:', window.location.pathname);
-    // Small delay to ensure page is fully rendered
-    setTimeout(() => {
+    // Use the browser's native print - page must be fully loaded
+    if (document.readyState === 'complete') {
       window.print();
-    }, 100);
+    } else {
+      window.addEventListener('load', () => window.print());
+    }
   };
 
   const COLORS = ['#10B981', '#3B82F6', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#14B8A6', '#F97316'];
