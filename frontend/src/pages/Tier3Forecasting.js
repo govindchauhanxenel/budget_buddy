@@ -346,10 +346,24 @@ const GoalFormModal = ({ onClose, onSuccess }) => {
 // Forecast Form Modal Component
 const ForecastFormModal = ({ goal, spending, onClose, onSuccess }) => {
   const [cuttingPreferences, setCuttingPreferences] = useState({});
+  const [percentageInputs, setPercentageInputs] = useState({});
   const [loading, setLoading] = useState(false);
 
-  const handleCutChange = (category, amount) => {
-    setCuttingPreferences({ ...cuttingPreferences, [category]: parseFloat(amount) || 0 });
+  const handleDollarChange = (category, amount, currentAmount) => {
+    const dollarValue = parseFloat(amount) || 0;
+    setCuttingPreferences({ ...cuttingPreferences, [category]: dollarValue });
+    // Clear percentage when dollar is entered
+    if (amount) {
+      setPercentageInputs({ ...percentageInputs, [category]: '' });
+    }
+  };
+
+  const handlePercentageChange = (category, percentage, currentAmount) => {
+    const percentValue = parseFloat(percentage) || 0;
+    // Calculate dollar amount from percentage
+    const dollarValue = (currentAmount * percentValue) / 100;
+    setCuttingPreferences({ ...cuttingPreferences, [category]: dollarValue });
+    setPercentageInputs({ ...percentageInputs, [category]: percentage });
   };
 
   const handleSubmit = async (e) => {
@@ -371,37 +385,76 @@ const ForecastFormModal = ({ goal, spending, onClose, onSuccess }) => {
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 px-6 overflow-y-auto">
-      <div className="bg-white rounded-lg p-6 w-full max-w-2xl my-8">
+      <div className="bg-white rounded-lg p-6 w-full max-w-3xl my-8">
         <h3 className="text-xl font-bold text-gray-900 mb-4">Plan Your Savings for: {goal.custom_name || goal.goal_type}</h3>
-        <p className="text-gray-600 mb-4">Select categories and enter how much you want to cut from each per month</p>
+        <p className="text-gray-600 mb-2">Enter how much you want to cut from each category per month</p>
+        <p className="text-sm text-blue-600 mb-4">💡 Tip: Use dollar amount OR percentage (not both)</p>
         
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="max-h-96 overflow-y-auto space-y-3">
             {spending.category_breakdown.slice(0, 10).map((cat) => (
-              <div key={cat.category} className="p-3 bg-gray-50 rounded-lg">
-                <div className="flex justify-between items-center mb-2">
+              <div key={cat.category} className="p-4 bg-gray-50 rounded-lg border border-gray-200">
+                <div className="flex justify-between items-start mb-3">
                   <div>
                     <p className="font-semibold text-gray-900">{cat.category}</p>
                     <p className="text-sm text-gray-600">Current: ${cat.amount.toFixed(2)} ({cat.percentage}%)</p>
                   </div>
-                  <div className="w-32">
-                    <input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      max={cat.amount}
-                      placeholder="0.00"
-                      onChange={(e) => handleCutChange(cat.category, e.target.value)}
-                      className="input-field text-right"
-                    />
+                  <div className="flex items-center space-x-2">
+                    {/* Dollar Input */}
+                    <div className="relative">
+                      <span className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-500">$</span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        max={cat.amount}
+                        placeholder="0.00"
+                        value={percentageInputs[cat.category] ? '' : (cuttingPreferences[cat.category] || '')}
+                        onChange={(e) => handleDollarChange(cat.category, e.target.value, cat.amount)}
+                        disabled={!!percentageInputs[cat.category]}
+                        className={`w-28 pl-7 pr-2 py-2 border-2 rounded-lg text-right ${
+                          percentageInputs[cat.category] 
+                            ? 'bg-gray-100 border-gray-200 cursor-not-allowed' 
+                            : 'border-green-300 focus:border-green-500 focus:outline-none'
+                        }`}
+                      />
+                    </div>
+                    
+                    <span className="text-gray-400 font-semibold">OR</span>
+                    
+                    {/* Percentage Input */}
+                    <div className="relative">
+                      <input
+                        type="number"
+                        step="1"
+                        min="0"
+                        max="100"
+                        placeholder="0"
+                        value={percentageInputs[cat.category] || ''}
+                        onChange={(e) => handlePercentageChange(cat.category, e.target.value, cat.amount)}
+                        disabled={!percentageInputs[cat.category] && cuttingPreferences[cat.category] > 0}
+                        className={`w-20 pr-7 pl-2 py-2 border-2 rounded-lg text-right ${
+                          !percentageInputs[cat.category] && cuttingPreferences[cat.category] > 0
+                            ? 'bg-gray-100 border-gray-200 cursor-not-allowed' 
+                            : 'border-blue-300 focus:border-blue-500 focus:outline-none'
+                        }`}
+                      />
+                      <span className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-500">%</span>
+                    </div>
                   </div>
                 </div>
+                {cuttingPreferences[cat.category] > 0 && (
+                  <div className="text-sm text-green-600 font-semibold text-right">
+                    Cutting: ${cuttingPreferences[cat.category].toFixed(2)}
+                    {percentageInputs[cat.category] && ` (${percentageInputs[cat.category]}%)`}
+                  </div>
+                )}
               </div>
             ))}
           </div>
           
-          <div className="bg-blue-50 p-4 rounded-lg">
-            <p className="font-semibold">Total Monthly Cuts: ${Object.values(cuttingPreferences).reduce((a, b) => a + b, 0).toFixed(2)}</p>
+          <div className="bg-gradient-to-r from-blue-50 to-green-50 p-4 rounded-lg border-2 border-blue-200">
+            <p className="text-lg font-bold text-gray-900">Total Monthly Cuts: ${Object.values(cuttingPreferences).reduce((a, b) => a + b, 0).toFixed(2)}</p>
           </div>
 
           <div className="flex space-x-3">
