@@ -49,12 +49,56 @@ const Dashboard = () => {
   };
 
   const handlePrint = () => {
-    // Use the browser's native print - page must be fully loaded
-    if (document.readyState === 'complete') {
-      window.print();
-    } else {
-      window.addEventListener('load', () => window.print());
+    // Hide everything except the printable content
+    const body = document.body;
+    const originalContent = body.innerHTML;
+    
+    // Create printable content
+    const printContent = document.getElementById('dashboard-print-content');
+    if (!printContent) {
+      alert('Print content not ready. Please wait a moment and try again.');
+      return;
     }
+    
+    // Temporarily replace body content with print content
+    const printWindow = window.open('', '_blank');
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>BuddyGet Dashboard - ${new Date().toLocaleDateString()}</title>
+          <style>
+            body { font-family: 'Manrope', sans-serif; margin: 20px; }
+            h1 { color: #10B981; margin-bottom: 10px; }
+            h2 { color: #374151; margin-top: 20px; }
+            .summary-cards { display: flex; gap: 20px; margin: 20px 0; }
+            .card { flex: 1; padding: 15px; border-radius: 8px; border-left: 4px solid; }
+            .income-card { background: #DBEAFE; border-color: #10B981; }
+            .expense-card { background: #FEE2E2; border-color: #EF4444; }
+            .balance-card { background: #DBEAFE; border-color: #3B82F6; }
+            .amount { font-size: 24px; font-weight: bold; margin: 10px 0; }
+            .green { color: #10B981; }
+            .red { color: #EF4444; }
+            .blue { color: #3B82F6; }
+            .transaction { padding: 10px; background: #F9FAFB; margin: 5px 0; border-radius: 4px; }
+            table { width: 100%; border-collapse: collapse; margin: 20px 0; }
+            th, td { padding: 10px; text-align: left; border-bottom: 1px solid #E5E7EB; }
+            th { background: #F3F4F6; font-weight: 600; }
+          </style>
+        </head>
+        <body>
+          ${printContent.innerHTML}
+        </body>
+      </html>
+    `);
+    printWindow.document.close();
+    printWindow.focus();
+    
+    // Wait for content to load then print
+    setTimeout(() => {
+      printWindow.print();
+      printWindow.close();
+    }, 250);
   };
 
   const COLORS = ['#10B981', '#3B82F6', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#14B8A6', '#F97316'];
@@ -127,6 +171,97 @@ const Dashboard = () => {
           <p>Generated on {new Date().toLocaleDateString()}</p>
           <p>User: {user?.first_name} {user?.last_name}</p>
         </div>
+
+        {/* Hidden Print Content */}
+        <div id="dashboard-print-content" style={{ display: 'none' }}>
+          <div style={{ textAlign: 'center', marginBottom: '30px' }}>
+            <h1>BuddyGet Dashboard Report</h1>
+            <p>Generated on {new Date().toLocaleDateString()} at {new Date().toLocaleTimeString()}</p>
+            <p>User: {user?.first_name} {user?.last_name} ({user?.email})</p>
+          </div>
+          
+          <div className="summary-cards">
+            <div className="card income-card">
+              <h3>Total Income</h3>
+              <div className="amount green">${summary?.total_income?.toFixed(2) || '0.00'}</div>
+            </div>
+            <div className="card expense-card">
+              <h3>Total Expenses</h3>
+              <div className="amount red">${summary?.total_expenses?.toFixed(2) || '0.00'}</div>
+            </div>
+            <div className="card balance-card">
+              <h3>Balance</h3>
+              <div className={`amount ${summary?.balance >= 0 ? 'blue' : 'red'}`}>
+                ${summary?.balance?.toFixed(2) || '0.00'}
+              </div>
+            </div>
+          </div>
+
+          <h2>Recent Income</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Description</th>
+                <th>Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {summary?.recent_income?.map((item) => (
+                <tr key={item.id}>
+                  <td>{item.date}</td>
+                  <td>{item.description}</td>
+                  <td className="green">${item.amount.toFixed(2)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          <h2>Recent Expenses</h2>
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Category</th>
+                <th>Description</th>
+                <th>Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {summary?.recent_expenses?.map((item) => (
+                <tr key={item.id}>
+                  <td>{item.date}</td>
+                  <td>{item.category}{item.subcategory ? ` - ${item.subcategory}` : ''}</td>
+                  <td>{item.description}</td>
+                  <td className="red">${item.amount.toFixed(2)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          {summary?.expense_by_category && Object.keys(summary.expense_by_category).length > 0 && (
+            <>
+              <h2>Expenses by Category</h2>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Category</th>
+                    <th>Total Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {Object.entries(summary.expense_by_category).map(([category, amount]) => (
+                    <tr key={category}>
+                      <td>{category}</td>
+                      <td>${amount.toFixed(2)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
+          )}
+        </div>
+
 
         {/* Summary Cards */}
         <div className="grid md:grid-cols-3 gap-6 mb-8">
