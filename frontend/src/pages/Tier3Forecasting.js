@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import axios from 'axios';
 import { toast } from 'sonner';
-import { DollarSign, ArrowLeft, Target, TrendingUp, AlertCircle, CheckCircle, XCircle, Printer } from 'lucide-react';
+import { DollarSign, ArrowLeft, Target, TrendingUp, AlertCircle, CheckCircle, XCircle } from 'lucide-react';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
@@ -66,10 +66,6 @@ const Tier3Forecasting = () => {
               <h1 className="text-2xl font-bold text-gray-900">Financial Forecasting</h1>
             </div>
             <div className="flex items-center space-x-4">
-              <button onClick={() => window.print()} className="flex items-center space-x-2 px-4 py-2 hover:bg-gray-100 rounded-lg transition">
-                <Printer className="w-5 h-5 text-gray-600" />
-                <span className="text-gray-700 font-medium">Print Forecast</span>
-              </button>
               <button onClick={() => navigate('/dashboard')} className="flex items-center space-x-2 px-4 py-2 hover:bg-gray-100 rounded-lg transition">
                 <ArrowLeft className="w-5 h-5 text-gray-600" />
                 <span className="text-gray-700 font-medium">Back to Dashboard</span>
