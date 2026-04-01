@@ -758,7 +758,8 @@ async def get_current_spending(user: dict = Depends(get_current_user)):
 
 # Payment Endpoints
 PREMIUM_PACKAGES = {
-    "tier2": {"price": 2.99, "name": "Premium - $2.99/month"}
+    "tier2": {"price": 2.99, "name": "Premium Monthly - $2.99/month"},
+    "annual": {"price": 23.88, "name": "Premium Annual - $1.99/month ($23.88/year)"}
 }
 
 @api_router.post("/payments/checkout")
