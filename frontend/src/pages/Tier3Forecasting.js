@@ -351,19 +351,39 @@ const ForecastFormModal = ({ goal, spending, onClose, onSuccess }) => {
 
   const handleDollarChange = (category, amount, currentAmount) => {
     const dollarValue = parseFloat(amount) || 0;
-    setCuttingPreferences({ ...cuttingPreferences, [category]: dollarValue });
-    // Clear percentage when dollar is entered
-    if (amount) {
-      setPercentageInputs({ ...percentageInputs, [category]: '' });
+    if (amount === '' || amount === null) {
+      // Clear both when input is cleared
+      const newPrefs = { ...cuttingPreferences };
+      delete newPrefs[category];
+      setCuttingPreferences(newPrefs);
+      const newPercs = { ...percentageInputs };
+      delete newPercs[category];
+      setPercentageInputs(newPercs);
+    } else {
+      setCuttingPreferences({ ...cuttingPreferences, [category]: dollarValue });
+      // Clear percentage when dollar is entered
+      const newPercs = { ...percentageInputs };
+      delete newPercs[category];
+      setPercentageInputs(newPercs);
     }
   };
 
   const handlePercentageChange = (category, percentage, currentAmount) => {
-    const percentValue = parseFloat(percentage) || 0;
-    // Calculate dollar amount from percentage
-    const dollarValue = (currentAmount * percentValue) / 100;
-    setCuttingPreferences({ ...cuttingPreferences, [category]: dollarValue });
-    setPercentageInputs({ ...percentageInputs, [category]: percentage });
+    if (percentage === '' || percentage === null) {
+      // Clear both when input is cleared
+      const newPrefs = { ...cuttingPreferences };
+      delete newPrefs[category];
+      setCuttingPreferences(newPrefs);
+      const newPercs = { ...percentageInputs };
+      delete newPercs[category];
+      setPercentageInputs(newPercs);
+    } else {
+      const percentValue = parseFloat(percentage) || 0;
+      // Calculate dollar amount from percentage
+      const dollarValue = (currentAmount * percentValue) / 100;
+      setCuttingPreferences({ ...cuttingPreferences, [category]: dollarValue });
+      setPercentageInputs({ ...percentageInputs, [category]: percentage });
+    }
   };
 
   const handleSubmit = async (e) => {
