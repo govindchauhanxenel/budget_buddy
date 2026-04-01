@@ -104,7 +104,7 @@ const PremiumPage = () => {
             <ul className="space-y-3 mb-6">
               {[
                 'Everything in Free',
-                'Monthly Tallying',
+                'Monthly Tallying (10 categories)',
                 'Cost Analysis',
                 'Spending Graphs',
                 'Financial Forecasting',

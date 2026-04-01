@@ -197,7 +197,7 @@ class ForecastRequest(BaseModel):
     cutting_preferences: Dict[str, float]  # category: amount to cut
 
 class CategoryPreference(BaseModel):
-    selected_categories: List[str]  # Max 3 categories for Tier 2 tallying
+    selected_categories: List[str]  # Max 10 categories for Tier 2 tallying
 
 # Startup Event
 @app.on_event("startup")
@@ -512,8 +512,8 @@ async def set_tallying_categories(categories: CategoryPreference, user: dict = D
     if not check_tier_access(user, "tier2"):
         raise HTTPException(status_code=403, detail="This feature requires Tier 2 or higher subscription")
     
-    if len(categories.selected_categories) > 3:
-        raise HTTPException(status_code=400, detail="Maximum 3 categories can be selected")
+    if len(categories.selected_categories) > 10:
+        raise HTTPException(status_code=400, detail="Maximum 10 categories can be selected")
     
     await db.category_preferences.update_one(
         {"user_id": user["_id"]},

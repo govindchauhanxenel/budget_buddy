@@ -53,8 +53,8 @@ const Tier2Features = () => {
     if (newSelection.includes(category)) {
       newSelection = newSelection.filter(c => c !== category);
     } else {
-      if (newSelection.length >= 3) {
-        toast.error('You can select maximum 3 categories');
+      if (newSelection.length >= 10) {
+        toast.error('You can select maximum 10 categories');
         return;
       }
       newSelection.push(category);
@@ -128,9 +128,9 @@ const Tier2Features = () => {
         <div className="card mb-8">
           <div className="flex items-center space-x-3 mb-4">
             <Target className="w-6 h-6 text-blue-600" />
-            <h2 className="text-2xl font-bold text-gray-900">Select 3 Categories to Track</h2>
+            <h2 className="text-2xl font-bold text-gray-900">Select Up to 10 Categories to Track</h2>
           </div>
-          <p className="text-gray-600 mb-4 no-print">Choose up to 3 expense categories for detailed monthly tallying and analysis</p>
+          <p className="text-gray-600 mb-4 no-print">Choose up to 10 expense categories for detailed monthly tallying and analysis</p>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3 no-print">
             {Object.keys(categories).map((category) => (
               <button
