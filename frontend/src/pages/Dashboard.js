@@ -159,26 +159,25 @@ const Dashboard = () => {
             <span>Add Expense</span>
           </button>
           
-          {/* Tier 2 Button */}
-          {(user?.subscription_tier === 'tier2' || user?.subscription_tier === 'tier3' || user?.subscription_tier === 'annual') && (
-            <button
-              onClick={() => navigate('/tier2')}
-              className="flex items-center space-x-2 px-6 py-3 bg-gradient-to-r from-blue-500 to-blue-600 text-white rounded-lg font-semibold hover:shadow-lg transition"
-            >
-              <Star className="w-5 h-5" />
-              <span>Tier 2 Features</span>
-            </button>
-          )}
-          
-          {/* Tier 3 Button */}
-          {(user?.subscription_tier === 'tier3' || user?.subscription_tier === 'annual') && (
-            <button
-              onClick={() => navigate('/tier3')}
-              className="flex items-center space-x-2 px-6 py-3 bg-gradient-to-r from-green-500 to-green-600 text-white rounded-lg font-semibold hover:shadow-lg transition"
-            >
-              <Target className="w-5 h-5" />
-              <span>Financial Forecasting</span>
-            </button>
+          {/* Premium Features Buttons */}
+          {user?.subscription_tier !== 'free' && (
+            <>
+              <button
+                onClick={() => navigate('/tier2')}
+                className="flex items-center space-x-2 px-6 py-3 bg-gradient-to-r from-blue-500 to-blue-600 text-white rounded-lg font-semibold hover:shadow-lg transition"
+              >
+                <Star className="w-5 h-5" />
+                <span>Tallying & Analysis</span>
+              </button>
+              
+              <button
+                onClick={() => navigate('/tier3')}
+                className="flex items-center space-x-2 px-6 py-3 bg-gradient-to-r from-green-500 to-green-600 text-white rounded-lg font-semibold hover:shadow-lg transition"
+              >
+                <Target className="w-5 h-5" />
+                <span>Financial Forecasting</span>
+              </button>
+            </>
           )}
         </div>
 

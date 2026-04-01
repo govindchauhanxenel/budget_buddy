@@ -480,19 +480,10 @@ async def get_categories():
 
 # Helper function to check subscription tier
 def check_tier_access(user: dict, required_tier: str) -> bool:
-    tier_hierarchy = {"free": 0, "tier2": 1, "tier3": 2, "annual": 3}
     user_tier = user.get("subscription_tier", "free")
     
-    # Annual has access to all features
-    if user_tier == "annual":
-        return True
-    
-    # Tier 3 has access to Tier 2 features
-    if user_tier == "tier3" and required_tier in ["tier2", "tier3"]:
-        return True
-    
-    # Tier 2 only has access to Tier 2 features
-    if user_tier == "tier2" and required_tier == "tier2":
+    # Tier 2 (premium) or annual has access to everything
+    if user_tier in ["tier2", "tier3", "annual"]:
         return True
     
     return False
@@ -617,11 +608,11 @@ async def get_spending_analysis(user: dict = Depends(get_current_user)):
         "total_expenses": fixed_total + variable_total + unspecified_total
     }
 
-# Tier 3 Endpoints (Forecasting)
+# Tier 3 Endpoints (Forecasting) - Now part of Tier 2
 @api_router.post("/tier3/goals")
 async def create_goal(goal: SavingsGoal, user: dict = Depends(get_current_user)):
-    if not check_tier_access(user, "tier3"):
-        raise HTTPException(status_code=403, detail="This feature requires Tier 3 or Annual subscription")
+    if not check_tier_access(user, "tier2"):
+        raise HTTPException(status_code=403, detail="This feature requires Premium subscription")
     
     goal_doc = {
         "id": str(uuid.uuid4()),
@@ -641,16 +632,16 @@ async def create_goal(goal: SavingsGoal, user: dict = Depends(get_current_user))
 
 @api_router.get("/tier3/goals")
 async def get_goals(user: dict = Depends(get_current_user)):
-    if not check_tier_access(user, "tier3"):
-        raise HTTPException(status_code=403, detail="This feature requires Tier 3 or Annual subscription")
+    if not check_tier_access(user, "tier2"):
+        raise HTTPException(status_code=403, detail="This feature requires Premium subscription")
     
     goals = await db.user_goals.find({"user_id": user["_id"]}, {"_id": 0}).to_list(1000)
     return goals
 
 @api_router.post("/tier3/forecast")
 async def generate_forecast(forecast_req: ForecastRequest, user: dict = Depends(get_current_user)):
-    if not check_tier_access(user, "tier3"):
-        raise HTTPException(status_code=403, detail="This feature requires Tier 3 or Annual subscription")
+    if not check_tier_access(user, "tier2"):
+        raise HTTPException(status_code=403, detail="This feature requires Premium subscription")
     
     # Get goal
     goal = await db.user_goals.find_one({"id": forecast_req.goal_id, "user_id": user["_id"]})
@@ -727,8 +718,8 @@ async def generate_forecast(forecast_req: ForecastRequest, user: dict = Depends(
 
 @api_router.get("/tier3/current-spending")
 async def get_current_spending(user: dict = Depends(get_current_user)):
-    if not check_tier_access(user, "tier3"):
-        raise HTTPException(status_code=403, detail="This feature requires Tier 3 or Annual subscription")
+    if not check_tier_access(user, "tier2"):
+        raise HTTPException(status_code=403, detail="This feature requires Premium subscription")
     
     income_entries = await db.income.find({"user_id": user["_id"]}, {"_id": 0}).to_list(10000)
     expense_entries = await db.expenses.find({"user_id": user["_id"]}, {"_id": 0}).to_list(10000)
@@ -767,9 +758,7 @@ async def get_current_spending(user: dict = Depends(get_current_user)):
 
 # Payment Endpoints
 PREMIUM_PACKAGES = {
-    "tier2": {"price": 4.99, "name": "Tier 2 - Monthly"},
-    "tier3": {"price": 12.99, "name": "Tier 3 - Monthly"},
-    "annual": {"price": 119.88, "name": "Annual Plan (All Features)"}
+    "tier2": {"price": 2.99, "name": "Premium - $2.99/month"}
 }
 
 @api_router.post("/payments/checkout")
