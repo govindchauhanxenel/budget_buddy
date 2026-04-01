@@ -4,6 +4,21 @@ import { useAuth } from '../contexts/AuthContext';
 
 const ProtectedRoute = ({ children }) => {
   const { user, loading } = useAuth();
+  const [isPrinting, setIsPrinting] = React.useState(false);
+
+  // Detect print events and prevent navigation
+  React.useEffect(() => {
+    const handleBeforePrint = () => setIsPrinting(true);
+    const handleAfterPrint = () => setIsPrinting(false);
+    
+    window.addEventListener('beforeprint', handleBeforePrint);
+    window.addEventListener('afterprint', handleAfterPrint);
+    
+    return () => {
+      window.removeEventListener('beforeprint', handleBeforePrint);
+      window.removeEventListener('afterprint', handleAfterPrint);
+    };
+  }, []);
 
   if (loading) {
     return (
@@ -13,7 +28,8 @@ const ProtectedRoute = ({ children }) => {
     );
   }
 
-  if (!user) {
+  // Don't redirect during printing
+  if (!user && !isPrinting) {
     return <Navigate to="/login" replace />;
   }
 

@@ -6,12 +6,28 @@ import { ArrowRight, DollarSign, TrendingUp, Shield, Sparkles } from 'lucide-rea
 const LandingPage = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const [isPrinting, setIsPrinting] = React.useState(false);
+
+  // Detect print to prevent navigation
+  React.useEffect(() => {
+    const handleBeforePrint = () => setIsPrinting(true);
+    const handleAfterPrint = () => setIsPrinting(false);
+    
+    window.addEventListener('beforeprint', handleBeforePrint);
+    window.addEventListener('afterprint', handleAfterPrint);
+    
+    return () => {
+      window.removeEventListener('beforeprint', handleBeforePrint);
+      window.removeEventListener('afterprint', handleAfterPrint);
+    };
+  }, []);
 
   React.useEffect(() => {
-    if (user) {
+    // Don't redirect during printing
+    if (user && !isPrinting) {
       navigate('/dashboard');
     }
-  }, [user, navigate]);
+  }, [user, navigate, isPrinting]);
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-green-50 via-white to-blue-50">
