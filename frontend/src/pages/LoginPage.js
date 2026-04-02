@@ -93,7 +93,10 @@ const LoginPage = () => {
             </button>
           </form>
 
-          <div className="mt-6 text-center">
+          <div className="mt-6 text-center space-y-3">
+            <Link to="/forgot-password" className="text-blue-600 font-semibold hover:underline block" data-testid="forgot-password-link">
+              Forgot Password?
+            </Link>
             <p className="text-gray-600">
               Don't have an account?{' '}
               <Link to="/register" className="text-green-600 font-semibold hover:underline">

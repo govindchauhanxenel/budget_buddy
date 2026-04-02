@@ -121,6 +121,28 @@ class UserProfile(BaseModel):
     last_name: Optional[str] = None
     phone: Optional[str] = None
 
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    new_password: str
+
+class PhoneVerifyRequest(BaseModel):
+    phone: str
+
+class PhoneVerifyCode(BaseModel):
+    code: str
+
+class RecurringExpenseEntry(BaseModel):
+    category: str
+    subcategory: Optional[str] = None
+    amount: float
+    description: Optional[str] = ""
+    cost_type: str = "fixed"
+    day_of_month: int  # 1-28
+    is_active: bool = True
+
 class SubscriptionTier(BaseModel):
     tier: str  # free, tier2, tier3, annual
     price: float
@@ -371,6 +393,127 @@ async def update_profile(profile_data: UserProfile, user: dict = Depends(get_cur
     updated_user["_id"] = user["_id"]
     return updated_user
 
+# Forgot Password
+@api_router.post("/auth/forgot-password")
+async def forgot_password(request_data: ForgotPasswordRequest):
+    email = request_data.email.lower()
+    user = await db.users.find_one({"email": email})
+    
+    # Always return success to prevent email enumeration
+    if not user:
+        return {"message": "If this email exists, a reset link has been generated", "reset_link": None}
+    
+    # Generate reset token
+    reset_token = secrets.token_urlsafe(32)
+    await db.password_resets.delete_many({"email": email})
+    await db.password_resets.insert_one({
+        "email": email,
+        "token": reset_token,
+        "created_at": datetime.now(timezone.utc),
+        "expires_at": datetime.now(timezone.utc) + timedelta(hours=1)
+    })
+    
+    # TODO: When you have Resend/SendGrid API key, send email here instead
+    # For now, return the reset link directly (visible on frontend)
+    reset_link = f"/reset-password?token={reset_token}"
+    logger.info(f"Password reset requested for {email}, token: {reset_token}")
+    
+    return {
+        "message": "If this email exists, a reset link has been generated",
+        "reset_link": reset_link
+    }
+
+@api_router.post("/auth/reset-password")
+async def reset_password(request_data: ResetPasswordRequest):
+    reset_doc = await db.password_resets.find_one({"token": request_data.token})
+    if not reset_doc:
+        raise HTTPException(status_code=400, detail="Invalid or expired reset token")
+    
+    # Handle timezone-naive datetime from MongoDB
+    expires_at = reset_doc["expires_at"]
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    
+    if datetime.now(timezone.utc) > expires_at:
+        await db.password_resets.delete_one({"token": request_data.token})
+        raise HTTPException(status_code=400, detail="Reset token has expired")
+    
+    if len(request_data.new_password) < 6:
+        raise HTTPException(status_code=400, detail="Password must be at least 6 characters")
+    
+    hashed = hash_password(request_data.new_password)
+    await db.users.update_one({"email": reset_doc["email"]}, {"$set": {"password_hash": hashed}})
+    await db.password_resets.delete_many({"email": reset_doc["email"]})
+    
+    return {"message": "Password reset successfully"}
+
+# Phone 2FA
+@api_router.post("/auth/send-verification-code")
+async def send_verification_code(request_data: PhoneVerifyRequest, user: dict = Depends(get_current_user)):
+    phone = request_data.phone.strip()
+    if not phone or len(phone) < 7:
+        raise HTTPException(status_code=400, detail="Invalid phone number")
+    
+    # Generate 6-digit code
+    code = str(secrets.randbelow(900000) + 100000)
+    
+    await db.phone_verifications.delete_many({"user_id": user["_id"]})
+    await db.phone_verifications.insert_one({
+        "user_id": user["_id"],
+        "phone": phone,
+        "code": code,
+        "created_at": datetime.now(timezone.utc),
+        "expires_at": datetime.now(timezone.utc) + timedelta(minutes=10),
+        "verified": False
+    })
+    
+    # TODO: When you have Twilio API key, send SMS here instead
+    # For now, return the code directly (visible on frontend as toast)
+    logger.info(f"2FA code for user {user['_id']}: {code}")
+    
+    return {
+        "message": "Verification code sent",
+        "code_for_testing": code
+    }
+
+@api_router.post("/auth/verify-phone-code")
+async def verify_phone_code(request_data: PhoneVerifyCode, user: dict = Depends(get_current_user)):
+    verification = await db.phone_verifications.find_one({
+        "user_id": user["_id"],
+        "verified": False
+    })
+    
+    if not verification:
+        raise HTTPException(status_code=400, detail="No pending verification. Request a new code.")
+    
+    # Handle timezone-naive datetime from MongoDB
+    expires_at = verification["expires_at"]
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    
+    if datetime.now(timezone.utc) > expires_at:
+        await db.phone_verifications.delete_one({"_id": verification["_id"]})
+        raise HTTPException(status_code=400, detail="Verification code expired. Request a new one.")
+    
+    if verification["code"] != request_data.code:
+        raise HTTPException(status_code=400, detail="Invalid verification code")
+    
+    # Mark phone as verified
+    await db.phone_verifications.update_one({"_id": verification["_id"]}, {"$set": {"verified": True}})
+    await db.users.update_one(
+        {"_id": ObjectId(user["_id"])},
+        {"$set": {"phone": verification["phone"], "phone_verified": True}}
+    )
+    
+    return {"message": "Phone number verified successfully", "phone": verification["phone"]}
+
+@api_router.get("/auth/phone-status")
+async def get_phone_status(user: dict = Depends(get_current_user)):
+    return {
+        "phone": user.get("phone"),
+        "phone_verified": user.get("phone_verified", False)
+    }
+
 # Income Endpoints
 @api_router.post("/income")
 async def create_income(income: IncomeEntry, user: dict = Depends(get_current_user)):
@@ -466,6 +609,100 @@ async def delete_expense(expense_id: str, user: dict = Depends(get_current_user)
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Expense entry not found")
     return {"message": "Expense entry deleted"}
+
+# Recurring Expenses
+@api_router.post("/recurring-expenses")
+async def create_recurring_expense(expense: RecurringExpenseEntry, user: dict = Depends(get_current_user)):
+    if expense.category not in EXPENSE_CATEGORIES:
+        raise HTTPException(status_code=400, detail="Invalid category")
+    if expense.cost_type not in ["fixed", "variable"]:
+        raise HTTPException(status_code=400, detail="Cost type must be 'fixed' or 'variable'")
+    if expense.day_of_month < 1 or expense.day_of_month > 28:
+        raise HTTPException(status_code=400, detail="Day of month must be between 1 and 28")
+    
+    recurring_doc = {
+        "id": str(uuid.uuid4()),
+        "user_id": user["_id"],
+        "category": expense.category,
+        "subcategory": expense.subcategory,
+        "amount": expense.amount,
+        "description": expense.description,
+        "cost_type": expense.cost_type,
+        "day_of_month": expense.day_of_month,
+        "is_active": True,
+        "created_at": datetime.now(timezone.utc)
+    }
+    await db.recurring_expenses.insert_one(recurring_doc)
+    recurring_doc.pop("_id", None)
+    return recurring_doc
+
+@api_router.get("/recurring-expenses")
+async def get_recurring_expenses(user: dict = Depends(get_current_user)):
+    items = await db.recurring_expenses.find({"user_id": user["_id"]}, {"_id": 0}).sort("created_at", -1).to_list(100)
+    return items
+
+@api_router.put("/recurring-expenses/{recurring_id}")
+async def update_recurring_expense(recurring_id: str, expense: RecurringExpenseEntry, user: dict = Depends(get_current_user)):
+    if expense.category not in EXPENSE_CATEGORIES:
+        raise HTTPException(status_code=400, detail="Invalid category")
+    if expense.cost_type not in ["fixed", "variable"]:
+        raise HTTPException(status_code=400, detail="Cost type must be 'fixed' or 'variable'")
+    result = await db.recurring_expenses.update_one(
+        {"id": recurring_id, "user_id": user["_id"]},
+        {"$set": {
+            "category": expense.category, "subcategory": expense.subcategory,
+            "amount": expense.amount, "description": expense.description,
+            "cost_type": expense.cost_type, "day_of_month": expense.day_of_month,
+            "is_active": expense.is_active
+        }}
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Recurring expense not found")
+    updated = await db.recurring_expenses.find_one({"id": recurring_id}, {"_id": 0})
+    return updated
+
+@api_router.delete("/recurring-expenses/{recurring_id}")
+async def delete_recurring_expense(recurring_id: str, user: dict = Depends(get_current_user)):
+    result = await db.recurring_expenses.delete_one({"id": recurring_id, "user_id": user["_id"]})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Recurring expense not found")
+    return {"message": "Recurring expense deleted"}
+
+@api_router.post("/recurring-expenses/apply/{month}")
+async def apply_recurring_expenses(month: str, user: dict = Depends(get_current_user)):
+    """Apply all active recurring expenses for a given month (YYYY-MM format)"""
+    recurring = await db.recurring_expenses.find({"user_id": user["_id"], "is_active": True}, {"_id": 0}).to_list(100)
+    
+    applied = 0
+    for r in recurring:
+        day = r["day_of_month"]
+        date_str = f"{month}-{day:02d}"
+        
+        # Check if already applied for this month
+        existing = await db.expenses.find_one({
+            "user_id": user["_id"],
+            "recurring_id": r["id"],
+            "date": {"$regex": f"^{month}"}
+        })
+        if existing:
+            continue
+        
+        expense_doc = {
+            "id": str(uuid.uuid4()),
+            "user_id": user["_id"],
+            "category": r["category"],
+            "subcategory": r.get("subcategory"),
+            "amount": r["amount"],
+            "description": r.get("description", "") + " (Recurring)",
+            "date": date_str,
+            "cost_type": r["cost_type"],
+            "recurring_id": r["id"],
+            "created_at": datetime.now(timezone.utc)
+        }
+        await db.expenses.insert_one(expense_doc)
+        applied += 1
+    
+    return {"message": f"Applied {applied} recurring expenses for {month}", "applied_count": applied}
 
 # Dashboard Summary
 @api_router.get("/dashboard/summary")

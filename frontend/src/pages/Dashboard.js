@@ -3,8 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import axios from 'axios';
 import { toast } from 'sonner';
-import { DollarSign, PlusCircle, TrendingUp, TrendingDown, LogOut, User, Crown, Trash2, Calendar, Star, Target, ChevronLeft, ChevronRight, Edit2, AlertTriangle, ShieldCheck, Settings } from 'lucide-react';
+import { DollarSign, PlusCircle, TrendingUp, TrendingDown, LogOut, User, Crown, Trash2, Calendar, Star, Target, ChevronLeft, ChevronRight, Edit2, AlertTriangle, ShieldCheck, Settings, Download, RefreshCw, Repeat } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
+import jsPDF from 'jspdf';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
@@ -19,8 +20,10 @@ const Dashboard = () => {
   const [showIncomeModal, setShowIncomeModal] = useState(false);
   const [showExpenseModal, setShowExpenseModal] = useState(false);
   const [showBudgetLimitModal, setShowBudgetLimitModal] = useState(false);
+  const [showRecurringModal, setShowRecurringModal] = useState(false);
   const [editingIncome, setEditingIncome] = useState(null);
   const [editingExpense, setEditingExpense] = useState(null);
+  const [recurringExpenses, setRecurringExpenses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState('all');
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
@@ -53,7 +56,105 @@ const Dashboard = () => {
   useEffect(() => {
     fetchData();
     fetchCategories();
+    fetchRecurring();
   }, [fetchData]);
+
+  const fetchRecurring = async () => {
+    try {
+      const { data } = await axios.get(`${API}/recurring-expenses`, { withCredentials: true });
+      setRecurringExpenses(data);
+    } catch (error) {
+      console.error('Error fetching recurring:', error);
+    }
+  };
+
+  const applyRecurring = async () => {
+    const month = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}`;
+    try {
+      const { data } = await axios.post(`${API}/recurring-expenses/apply/${month}`, {}, { withCredentials: true });
+      toast.success(data.message);
+      fetchData();
+    } catch (error) {
+      toast.error('Failed to apply recurring expenses');
+    }
+  };
+
+  const exportToPDF = () => {
+    const doc = new jsPDF();
+    const monthLabel = viewMode === 'month' ? `${MONTH_NAMES[selectedMonth - 1]} ${selectedYear}` : 'All Time';
+    
+    doc.setFontSize(20);
+    doc.setTextColor(16, 185, 129);
+    doc.text('Budget Fast', 20, 20);
+    doc.setFontSize(12);
+    doc.setTextColor(100);
+    doc.text(`Report: ${monthLabel}`, 20, 30);
+    doc.text(`Generated: ${new Date().toLocaleDateString()}`, 20, 37);
+    
+    doc.setDrawColor(200);
+    doc.line(20, 42, 190, 42);
+    
+    // Summary
+    doc.setFontSize(14);
+    doc.setTextColor(0);
+    doc.text('Summary', 20, 52);
+    doc.setFontSize(11);
+    doc.setTextColor(16, 185, 129);
+    doc.text(`Total Income: $${(summary?.total_income || 0).toFixed(2)}`, 20, 62);
+    doc.setTextColor(239, 68, 68);
+    doc.text(`Total Expenses: $${(summary?.total_expenses || 0).toFixed(2)}`, 20, 70);
+    doc.setTextColor(59, 130, 246);
+    doc.text(`Balance: $${(summary?.balance || 0).toFixed(2)}`, 20, 78);
+    
+    // Income list
+    let y = 92;
+    doc.setFontSize(14);
+    doc.setTextColor(0);
+    doc.text('Income', 20, y);
+    y += 8;
+    doc.setFontSize(9);
+    (summary?.recent_income || []).forEach((item) => {
+      if (y > 270) { doc.addPage(); y = 20; }
+      doc.setTextColor(100);
+      doc.text(`${item.date}  |  ${item.description || 'Income'}  |  $${item.amount.toFixed(2)}`, 20, y);
+      y += 6;
+    });
+    
+    // Expense list
+    y += 6;
+    doc.setFontSize(14);
+    doc.setTextColor(0);
+    doc.text('Expenses', 20, y);
+    y += 8;
+    doc.setFontSize(9);
+    (summary?.recent_expenses || []).forEach((item) => {
+      if (y > 270) { doc.addPage(); y = 20; }
+      doc.setTextColor(100);
+      const ct = item.cost_type === 'fixed' ? '[F]' : '[V]';
+      doc.text(`${item.date}  |  ${item.category} ${ct}  |  ${item.description || ''}  |  $${item.amount.toFixed(2)}`, 20, y);
+      y += 6;
+    });
+    
+    // Budget warnings
+    const warnings = summary?.budget_warnings || [];
+    if (warnings.length > 0) {
+      y += 6;
+      doc.setFontSize(14);
+      doc.setTextColor(0);
+      doc.text('Budget Limits', 20, y);
+      y += 8;
+      doc.setFontSize(9);
+      warnings.forEach((w) => {
+        if (y > 270) { doc.addPage(); y = 20; }
+        doc.setTextColor(w.status === 'exceeded' ? 239 : w.status === 'warning' ? 245 : 16, w.status === 'exceeded' ? 68 : w.status === 'warning' ? 158 : 185, w.status === 'exceeded' ? 68 : w.status === 'warning' ? 11 : 129);
+        doc.text(`${w.category}: $${w.spent.toFixed(2)} / $${w.limit.toFixed(2)} (${w.percentage}%) - ${w.status.toUpperCase()}`, 20, y);
+        y += 6;
+      });
+    }
+    
+    doc.save(`budget-fast-${monthLabel.replace(/\s/g, '-').toLowerCase()}.pdf`);
+    toast.success('PDF exported successfully!');
+  };
 
   const handleLogout = async () => {
     await logout();
@@ -214,7 +315,21 @@ const Dashboard = () => {
           </button>
           <button data-testid="set-budget-limit-btn" onClick={() => setShowBudgetLimitModal(true)} className="flex items-center space-x-2 px-6 py-3 bg-gradient-to-r from-yellow-500 to-orange-500 text-white rounded-lg font-semibold hover:shadow-lg transition">
             <Settings className="w-5 h-5" />
-            <span>Set Budget Limits</span>
+            <span>Budget Limits</span>
+          </button>
+          <button data-testid="recurring-expenses-btn" onClick={() => setShowRecurringModal(true)} className="flex items-center space-x-2 px-6 py-3 bg-gradient-to-r from-purple-500 to-purple-600 text-white rounded-lg font-semibold hover:shadow-lg transition">
+            <Repeat className="w-5 h-5" />
+            <span>Recurring</span>
+          </button>
+          {viewMode === 'month' && recurringExpenses.length > 0 && (
+            <button data-testid="apply-recurring-btn" onClick={applyRecurring} className="flex items-center space-x-2 px-6 py-3 bg-gradient-to-r from-indigo-500 to-indigo-600 text-white rounded-lg font-semibold hover:shadow-lg transition">
+              <RefreshCw className="w-5 h-5" />
+              <span>Apply Recurring</span>
+            </button>
+          )}
+          <button data-testid="export-pdf-btn" onClick={exportToPDF} className="flex items-center space-x-2 px-6 py-3 bg-gray-700 text-white rounded-lg font-semibold hover:bg-gray-800 transition">
+            <Download className="w-5 h-5" />
+            <span>Export PDF</span>
           </button>
           {user?.subscription_tier !== 'free' && (
             <>
@@ -275,6 +390,7 @@ const Dashboard = () => {
       {showIncomeModal && <IncomeModal editItem={editingIncome} onClose={() => { setShowIncomeModal(false); setEditingIncome(null); }} onSuccess={fetchData} />}
       {showExpenseModal && <ExpenseModal editItem={editingExpense} categories={categories} onClose={() => { setShowExpenseModal(false); setEditingExpense(null); }} onSuccess={fetchData} />}
       {showBudgetLimitModal && <BudgetLimitModal categories={categories} currentMonth={`${selectedYear}-${String(selectedMonth).padStart(2, '0')}`} onClose={() => setShowBudgetLimitModal(false)} onSuccess={fetchData} />}
+      {showRecurringModal && <RecurringExpensesModal categories={categories} items={recurringExpenses} onClose={() => setShowRecurringModal(false)} onSuccess={() => { fetchRecurring(); fetchData(); }} />}
     </div>
   );
 };
@@ -559,6 +675,90 @@ const BudgetLimitModal = ({ categories, currentMonth, onClose, onSuccess }) => {
         </div>
 
         <button type="button" onClick={onClose} className="mt-4 w-full px-6 py-2 bg-gray-200 text-gray-700 rounded-lg font-semibold hover:bg-gray-300 transition">Close</button>
+      </div>
+    </div>
+  );
+};
+
+// Recurring Expenses Modal
+const RecurringExpensesModal = ({ categories, items, onClose, onSuccess }) => {
+  const [formData, setFormData] = useState({ category: '', subcategory: '', amount: '', description: '', cost_type: 'fixed', day_of_month: 1 });
+  const [loading, setLoading] = useState(false);
+  const selectedCategory = categories[formData.category] || [];
+
+  const handleAdd = async () => {
+    if (!formData.category || !formData.amount) { toast.error('Category and amount required'); return; }
+    setLoading(true);
+    try {
+      await axios.post(`${API}/recurring-expenses`, { ...formData, is_active: true }, { withCredentials: true });
+      toast.success('Recurring expense added');
+      setFormData({ category: '', subcategory: '', amount: '', description: '', cost_type: 'fixed', day_of_month: 1 });
+      onSuccess();
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Failed to add');
+    } finally { setLoading(false); }
+  };
+
+  const handleDelete = async (id) => {
+    try {
+      await axios.delete(`${API}/recurring-expenses/${id}`, { withCredentials: true });
+      toast.success('Recurring expense removed');
+      onSuccess();
+    } catch (error) {
+      toast.error('Failed to delete');
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 px-6">
+      <div className="bg-white rounded-lg p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto">
+        <h3 className="text-xl font-bold text-gray-900 mb-2 flex items-center space-x-2">
+          <Repeat className="w-6 h-6 text-purple-600" />
+          <span>Recurring Expenses</span>
+        </h3>
+        <p className="text-sm text-gray-600 mb-4">Set expenses that repeat every month. Click "Apply Recurring" on the dashboard to add them to a specific month.</p>
+
+        {items.length > 0 && (
+          <div className="mb-6 space-y-2">
+            <h4 className="text-sm font-semibold text-gray-700">Active Recurring</h4>
+            {items.map((r) => (
+              <div key={r.id} data-testid={`recurring-item-${r.id}`} className="flex items-center justify-between p-3 bg-purple-50 rounded-lg">
+                <div>
+                  <p className="font-semibold text-gray-900 text-sm">{r.category}{r.description ? ` - ${r.description}` : ''}</p>
+                  <p className="text-xs text-gray-600">Day {r.day_of_month} | ${r.amount.toFixed(2)} | {r.cost_type === 'fixed' ? 'Fixed' : 'Variable'}</p>
+                </div>
+                <button onClick={() => handleDelete(r.id)} className="text-red-600 hover:text-red-700 p-1"><Trash2 className="w-4 h-4" /></button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="space-y-3">
+          <h4 className="text-sm font-semibold text-gray-700">Add New Recurring Expense</h4>
+          <select data-testid="recurring-category" value={formData.category} onChange={(e) => setFormData({ ...formData, category: e.target.value, subcategory: '' })} className="input-field" required>
+            <option value="">Select category</option>
+            {Object.keys(categories).map((cat) => (<option key={cat} value={cat}>{cat}</option>))}
+          </select>
+          {selectedCategory.length > 0 && (
+            <select value={formData.subcategory} onChange={(e) => setFormData({ ...formData, subcategory: e.target.value })} className="input-field">
+              <option value="">No subcategory</option>
+              {selectedCategory.map((s) => (<option key={s} value={s}>{s}</option>))}
+            </select>
+          )}
+          <input data-testid="recurring-amount" type="number" step="0.01" value={formData.amount} onChange={(e) => setFormData({ ...formData, amount: e.target.value })} className="input-field" placeholder="Amount ($)" />
+          <input data-testid="recurring-description" type="text" value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} className="input-field" placeholder="Description (optional)" />
+          <div className="flex space-x-3">
+            <button type="button" onClick={() => setFormData({ ...formData, cost_type: 'fixed' })} className={`flex-1 py-2 rounded-lg font-semibold text-sm border-2 transition ${formData.cost_type === 'fixed' ? 'bg-green-600 text-white border-green-600' : 'bg-white text-gray-700 border-gray-300'}`}>Fixed</button>
+            <button type="button" onClick={() => setFormData({ ...formData, cost_type: 'variable' })} className={`flex-1 py-2 rounded-lg font-semibold text-sm border-2 transition ${formData.cost_type === 'variable' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-300'}`}>Variable</button>
+          </div>
+          <div>
+            <label className="block text-sm font-semibold text-gray-700 mb-1">Day of Month (1-28)</label>
+            <input data-testid="recurring-day" type="number" min="1" max="28" value={formData.day_of_month} onChange={(e) => setFormData({ ...formData, day_of_month: parseInt(e.target.value) || 1 })} className="input-field" />
+          </div>
+          <button data-testid="recurring-add-btn" onClick={handleAdd} disabled={loading} className="btn-primary w-full">{loading ? 'Adding...' : 'Add Recurring Expense'}</button>
+        </div>
+
+        <button onClick={onClose} className="mt-4 w-full px-6 py-2 bg-gray-200 text-gray-700 rounded-lg font-semibold hover:bg-gray-300 transition">Close</button>
       </div>
     </div>
   );
