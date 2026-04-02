@@ -796,6 +796,121 @@ async def get_dashboard_summary(user: dict = Depends(get_current_user), month: O
         "budget_warnings": budget_warnings
     }
 
+# Monthly Budget Summary Report
+@api_router.get("/dashboard/monthly-summary/{year}/{month}")
+async def get_monthly_summary(year: int, month: int, user: dict = Depends(get_current_user)):
+    month_prefix = f"{year}-{month:02d}"
+    prev_month = month - 1 if month > 1 else 12
+    prev_year = year if month > 1 else year - 1
+    prev_prefix = f"{prev_year}-{prev_month:02d}"
+    
+    # Current month data
+    income_entries = await db.income.find({"user_id": user["_id"]}, {"_id": 0}).sort("date", 1).to_list(5000)
+    expense_entries = await db.expenses.find({"user_id": user["_id"]}, {"_id": 0}).sort("date", 1).to_list(5000)
+    
+    cur_income = [e for e in income_entries if e["date"].startswith(month_prefix)]
+    cur_expenses = [e for e in expense_entries if e["date"].startswith(month_prefix)]
+    prev_income = [e for e in income_entries if e["date"].startswith(prev_prefix)]
+    prev_expenses = [e for e in expense_entries if e["date"].startswith(prev_prefix)]
+    
+    cur_total_income = sum(e["amount"] for e in cur_income)
+    cur_total_expenses = sum(e["amount"] for e in cur_expenses)
+    prev_total_income = sum(e["amount"] for e in prev_income)
+    prev_total_expenses = sum(e["amount"] for e in prev_expenses)
+    
+    # Category breakdown
+    cat_breakdown = {}
+    for e in cur_expenses:
+        cat = e.get("category", "Other")
+        cat_breakdown[cat] = cat_breakdown.get(cat, 0) + e["amount"]
+    
+    top_categories = sorted(cat_breakdown.items(), key=lambda x: x[1], reverse=True)[:5]
+    
+    # Fixed vs variable
+    fixed_total = sum(e["amount"] for e in cur_expenses if e.get("cost_type") == "fixed")
+    variable_total = sum(e["amount"] for e in cur_expenses if e.get("cost_type") == "variable")
+    
+    # Budget limit status
+    budget_limits = await db.budget_limits.find({"user_id": user["_id"], "month": month_prefix}, {"_id": 0}).to_list(100)
+    limit_summary = []
+    for bl in budget_limits:
+        spent = cat_breakdown.get(bl["category"], 0)
+        limit_amt = bl["monthly_limit"]
+        pct = (spent / limit_amt * 100) if limit_amt > 0 else 0
+        status = "exceeded" if pct >= 100 else ("warning" if pct >= 80 else "on_track")
+        limit_summary.append({
+            "category": bl["category"],
+            "limit": limit_amt,
+            "spent": spent,
+            "percentage": round(pct, 1),
+            "status": status
+        })
+    
+    # Month-over-month change
+    income_change = cur_total_income - prev_total_income
+    expense_change = cur_total_expenses - prev_total_expenses
+    income_change_pct = round((income_change / prev_total_income * 100), 1) if prev_total_income > 0 else 0
+    expense_change_pct = round((expense_change / prev_total_expenses * 100), 1) if prev_total_expenses > 0 else 0
+    
+    # Savings rate
+    savings_rate = round(((cur_total_income - cur_total_expenses) / cur_total_income * 100), 1) if cur_total_income > 0 else 0
+    
+    # Insights
+    insights = []
+    if savings_rate >= 20:
+        insights.append({"type": "positive", "text": f"Great job! You saved {savings_rate}% of your income this month."})
+    elif savings_rate > 0:
+        insights.append({"type": "neutral", "text": f"You saved {savings_rate}% of your income. Aim for 20% to build a solid buffer."})
+    else:
+        insights.append({"type": "negative", "text": "You spent more than you earned this month. Consider reducing variable expenses."})
+    
+    if expense_change > 0 and prev_total_expenses > 0:
+        insights.append({"type": "warning", "text": f"Expenses increased by ${expense_change:.2f} ({expense_change_pct}%) compared to last month."})
+    elif expense_change < 0 and prev_total_expenses > 0:
+        insights.append({"type": "positive", "text": f"Expenses decreased by ${abs(expense_change):.2f} ({abs(expense_change_pct)}%) compared to last month."})
+    
+    exceeded = [bl for bl in limit_summary if bl["status"] == "exceeded"]
+    if exceeded:
+        cats = ", ".join([bl["category"] for bl in exceeded])
+        insights.append({"type": "warning", "text": f"Budget exceeded in: {cats}. Review these categories for next month."})
+    
+    on_track = [bl for bl in limit_summary if bl["status"] == "on_track"]
+    if on_track:
+        insights.append({"type": "positive", "text": f"{len(on_track)} budget limit(s) stayed on track this month."})
+    
+    if top_categories:
+        insights.append({"type": "info", "text": f"Your biggest expense category was {top_categories[0][0]} at ${top_categories[0][1]:.2f}."})
+    
+    month_names = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+    
+    return {
+        "month_label": f"{month_names[month - 1]} {year}",
+        "prev_month_label": f"{month_names[prev_month - 1]} {prev_year}",
+        "income": {
+            "current": cur_total_income,
+            "previous": prev_total_income,
+            "change": income_change,
+            "change_pct": income_change_pct
+        },
+        "expenses": {
+            "current": cur_total_expenses,
+            "previous": prev_total_expenses,
+            "change": expense_change,
+            "change_pct": expense_change_pct
+        },
+        "balance": cur_total_income - cur_total_expenses,
+        "savings_rate": savings_rate,
+        "fixed_expenses": fixed_total,
+        "variable_expenses": variable_total,
+        "top_categories": [{"category": c, "amount": a} for c, a in top_categories],
+        "budget_limits": limit_summary,
+        "insights": insights,
+        "transaction_count": {
+            "income": len(cur_income),
+            "expenses": len(cur_expenses)
+        }
+    }
+
 # Get expense categories
 @api_router.get("/expenses/categories")
 async def get_categories():
@@ -982,6 +1097,34 @@ async def create_goal(goal: SavingsGoal, user: dict = Depends(get_current_user))
     await db.user_goals.insert_one(goal_doc)
     goal_doc.pop("_id")
     return goal_doc
+
+@api_router.put("/tier3/goals/{goal_id}")
+async def update_goal(goal_id: str, goal: SavingsGoal, user: dict = Depends(get_current_user)):
+    if not check_tier_access(user, "tier2"):
+        raise HTTPException(status_code=403, detail="This feature requires Premium subscription")
+    result = await db.user_goals.update_one(
+        {"id": goal_id, "user_id": user["_id"]},
+        {"$set": {
+            "goal_type": goal.goal_type,
+            "custom_name": goal.custom_name,
+            "target_amount": goal.target_amount,
+            "timeframe_months": goal.timeframe_months,
+            "current_saved": goal.current_saved
+        }}
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Goal not found")
+    updated = await db.user_goals.find_one({"id": goal_id}, {"_id": 0})
+    return updated
+
+@api_router.delete("/tier3/goals/{goal_id}")
+async def delete_goal(goal_id: str, user: dict = Depends(get_current_user)):
+    if not check_tier_access(user, "tier2"):
+        raise HTTPException(status_code=403, detail="This feature requires Premium subscription")
+    result = await db.user_goals.delete_one({"id": goal_id, "user_id": user["_id"]})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Goal not found")
+    return {"message": "Goal deleted"}
 
 @api_router.get("/tier3/goals")
 async def get_goals(user: dict = Depends(get_current_user)):

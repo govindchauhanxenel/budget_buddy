@@ -152,7 +152,15 @@ const Dashboard = () => {
       });
     }
     
-    doc.save(`budget-fast-${monthLabel.replace(/\s/g, '-').toLowerCase()}.pdf`);
+    const pdfBlob = doc.output('blob');
+    const url = URL.createObjectURL(pdfBlob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `budget-fast-${monthLabel.replace(/\s/g, '-').toLowerCase()}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
     toast.success('PDF exported successfully!');
   };
 

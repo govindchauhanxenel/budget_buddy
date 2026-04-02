@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import axios from 'axios';
 import { toast } from 'sonner';
-import { DollarSign, ArrowLeft, Target, CheckCircle, XCircle, ChevronLeft, ChevronRight } from 'lucide-react';
+import { DollarSign, ArrowLeft, Target, CheckCircle, XCircle, ChevronLeft, ChevronRight, Edit2, Trash2 } from 'lucide-react';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
@@ -27,6 +27,7 @@ const Tier3Forecasting = () => {
   const [showGoalForm, setShowGoalForm] = useState(false);
   const [showForecastForm, setShowForecastForm] = useState(false);
   const [selectedGoal, setSelectedGoal] = useState(null);
+  const [editingGoal, setEditingGoal] = useState(null);
   const [forecast, setForecast] = useState(null);
   const [loading, setLoading] = useState(true);
   
@@ -60,6 +61,16 @@ const Tier3Forecasting = () => {
       console.error('Error fetching data:', error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleDeleteGoal = async (goalId) => {
+    try {
+      await axios.delete(`${API}/tier3/goals/${goalId}`, { withCredentials: true });
+      toast.success('Goal deleted');
+      fetchData();
+    } catch (error) {
+      toast.error('Failed to delete goal');
     }
   };
 
@@ -267,7 +278,7 @@ const Tier3Forecasting = () => {
         <div className="card mb-8">
           <div className="flex justify-between items-center mb-6">
             <h2 className="text-xl font-bold text-gray-900">Your Savings Goals</h2>
-            <button data-testid="create-goal-btn" onClick={() => setShowGoalForm(true)} className="btn-primary">
+            <button data-testid="create-goal-btn" onClick={() => { setEditingGoal(null); setShowGoalForm(true); }} className="btn-primary">
               + Create New Goal
             </button>
           </div>
@@ -282,12 +293,30 @@ const Tier3Forecasting = () => {
               {goals.map((goal) => {
                 const goalType = GOAL_TYPES.find(t => t.value === goal.goal_type);
                 return (
-                  <div key={goal.id} className="bg-gradient-to-br from-blue-50 to-green-50 p-4 rounded-lg border border-blue-200">
+                  <div key={goal.id} data-testid={`goal-card-${goal.id}`} className="bg-gradient-to-br from-blue-50 to-green-50 p-4 rounded-lg border border-blue-200">
                     <div className="flex items-start justify-between mb-2">
                       <div>
                         <h3 className="font-bold text-lg text-gray-900">{goal.custom_name || goalType?.label}</h3>
                       </div>
-                      <span className="px-2 py-1 bg-blue-600 text-white text-xs rounded font-semibold">{goal.timeframe_months} months</span>
+                      <div className="flex items-center space-x-2">
+                        <span className="px-2 py-1 bg-blue-600 text-white text-xs rounded font-semibold">{goal.timeframe_months} months</span>
+                        <button
+                          data-testid={`edit-goal-${goal.id}`}
+                          onClick={() => { setEditingGoal(goal); setShowGoalForm(true); }}
+                          className="p-1.5 text-blue-600 hover:bg-blue-100 rounded-lg transition"
+                          title="Edit"
+                        >
+                          <Edit2 className="w-4 h-4" />
+                        </button>
+                        <button
+                          data-testid={`delete-goal-${goal.id}`}
+                          onClick={() => handleDeleteGoal(goal.id)}
+                          className="p-1.5 text-red-600 hover:bg-red-100 rounded-lg transition"
+                          title="Delete"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
                     <p className="text-2xl font-bold text-blue-600 mb-2">${goal.target_amount.toFixed(2)}</p>
                     <button
@@ -350,7 +379,7 @@ const Tier3Forecasting = () => {
         )}
       </main>
 
-      {showGoalForm && <GoalFormModal onClose={() => setShowGoalForm(false)} onSuccess={fetchData} />}
+      {showGoalForm && <GoalFormModal editItem={editingGoal} onClose={() => { setShowGoalForm(false); setEditingGoal(null); }} onSuccess={fetchData} />}
       {showForecastForm && selectedGoal && currentSpending && (
         <ForecastFormModal
           goal={selectedGoal}
@@ -363,20 +392,32 @@ const Tier3Forecasting = () => {
   );
 };
 
-const GoalFormModal = ({ onClose, onSuccess }) => {
-  const [formData, setFormData] = useState({ goal_type: 'emergency', custom_name: '', target_amount: '', timeframe_months: '', current_saved: 0 });
+const GoalFormModal = ({ editItem, onClose, onSuccess }) => {
+  const [formData, setFormData] = useState({
+    goal_type: editItem?.goal_type || 'emergency',
+    custom_name: editItem?.custom_name || '',
+    target_amount: editItem?.target_amount || '',
+    timeframe_months: editItem?.timeframe_months || '',
+    current_saved: editItem?.current_saved || 0
+  });
   const [loading, setLoading] = useState(false);
+  const isEdit = !!editItem;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
     try {
-      await axios.post(`${API}/tier3/goals`, formData, { withCredentials: true });
-      toast.success('Goal created successfully!');
+      if (isEdit) {
+        await axios.put(`${API}/tier3/goals/${editItem.id}`, formData, { withCredentials: true });
+        toast.success('Goal updated successfully!');
+      } else {
+        await axios.post(`${API}/tier3/goals`, formData, { withCredentials: true });
+        toast.success('Goal created successfully!');
+      }
       onSuccess();
       onClose();
     } catch (error) {
-      toast.error('Failed to create goal');
+      toast.error(`Failed to ${isEdit ? 'update' : 'create'} goal`);
     } finally {
       setLoading(false);
     }
@@ -385,7 +426,7 @@ const GoalFormModal = ({ onClose, onSuccess }) => {
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 px-6">
       <div className="bg-white rounded-lg p-6 w-full max-w-md">
-        <h3 className="text-xl font-bold text-gray-900 mb-4">Create Savings Goal</h3>
+        <h3 className="text-xl font-bold text-gray-900 mb-4">{isEdit ? 'Edit Savings Goal' : 'Create Savings Goal'}</h3>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-sm font-semibold text-gray-700 mb-2">Goal Type</label>
@@ -408,7 +449,7 @@ const GoalFormModal = ({ onClose, onSuccess }) => {
             <input type="number" value={formData.timeframe_months} onChange={(e) => setFormData({ ...formData, timeframe_months: e.target.value })} className="input-field" placeholder="3" required />
           </div>
           <div className="flex space-x-3">
-            <button type="submit" disabled={loading} className="btn-primary flex-1">{loading ? 'Creating...' : 'Create Goal'}</button>
+            <button type="submit" disabled={loading} className="btn-primary flex-1">{loading ? (isEdit ? 'Updating...' : 'Creating...') : (isEdit ? 'Update Goal' : 'Create Goal')}</button>
             <button type="button" onClick={onClose} className="px-6 py-2 bg-gray-200 text-gray-700 rounded-lg font-semibold hover:bg-gray-300 transition">Cancel</button>
           </div>
         </form>

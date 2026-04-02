@@ -15,6 +15,7 @@ import PaymentSuccess from './pages/PaymentSuccess';
 import PaymentCancel from './pages/PaymentCancel';
 import Tier2Features from './pages/Tier2Features';
 import Tier3Forecasting from './pages/Tier3Forecasting';
+import MonthlySummaryPage from './pages/MonthlySummaryPage';
 import './App.css';
 
 function App() {
