@@ -25,7 +25,7 @@ Build a budget tool app with:
 ```
 /app/
 ├── backend/
-│   ├── server.py (monolithic - all routes, models, auth, Stripe)
+│   ├── server.py (all routes, models, auth, Stripe)
 │   ├── requirements.txt
 │   └── .env
 ├── frontend/
@@ -54,11 +54,23 @@ Build a budget tool app with:
 - [x] Color coding (green income, red expense, blue balance)
 - [x] Deployment blockers fixed (ESLint, DB limits, bare except)
 - [x] App renamed from BuddyGet to Budget Fast (2026-04-01)
+- [x] Month-by-month budgeting — All Time / Monthly toggle with prev/next navigation (2026-04-02)
+- [x] Edit/Delete for Income AND Expenses — edit icon opens pre-filled modal (2026-04-02)
+- [x] Monthly/Quarterly/Yearly forecasting views in Financial Forecasting page (2026-04-02)
+
+## Key API Endpoints
+- POST /api/auth/register, POST /api/auth/login, GET /api/auth/me
+- POST /api/income, GET /api/income, PUT /api/income/{id}, DELETE /api/income/{id}
+- POST /api/expenses, GET /api/expenses, PUT /api/expenses/{id}, DELETE /api/expenses/{id}
+- GET /api/dashboard/summary (supports ?month=&year= params)
+- GET /api/tier2/spending-analysis, POST /api/tier2/tallying/categories
+- POST /api/tier3/goals, POST /api/tier3/forecast, GET /api/tier3/current-spending
+- POST /api/payments/checkout
 
 ## Pending Items
 
 ### P0 - Forgot Password Flow
-- Backend: `/api/auth/forgot-password`, `/api/auth/reset-password`
+- Backend: /api/auth/forgot-password, /api/auth/reset-password
 - Frontend: ForgotPasswordPage, ResetPasswordPage
 - Integration: Resend email service (needs API key from user)
 - Status: NOT STARTED
@@ -75,15 +87,8 @@ Build a budget tool app with:
 - Status: DEFERRED
 
 ### P2 - Backend Refactoring
-- Split server.py (~900 lines) into modular route files
+- Split server.py into modular route files
 - Status: BACKLOG
-
-## Key API Endpoints
-- POST /api/auth/register, POST /api/auth/login, GET /api/auth/me
-- POST /api/budget/income, POST /api/budget/expense
-- GET /api/tier2/spending-analysis, POST /api/tier2/categories
-- POST /api/payments/create-checkout-session
-- GET /api/dashboard/summary
 
 ## Production URL
 https://budget-buddy-4934.emergent.host
