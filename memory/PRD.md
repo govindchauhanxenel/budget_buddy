@@ -72,6 +72,9 @@ Build a budget tool app with:
 - [x] App renamed from BuddyGet to Budget Fast
 - [x] Deployment blockers fixed
 
+- [x] Savings Goals edit/delete (2026-04-02)
+- [x] PDF export fixed for mobile/all devices using blob URL approach (2026-04-02)
+
 ## Key API Endpoints
 - POST /api/auth/register, POST /api/auth/login, GET /api/auth/me, POST /api/auth/logout
 - POST /api/auth/forgot-password, POST /api/auth/reset-password
@@ -83,7 +86,7 @@ Build a budget tool app with:
 - POST /api/recurring-expenses, GET /api/recurring-expenses, PUT /api/recurring-expenses/{id}, DELETE /api/recurring-expenses/{id}
 - POST /api/recurring-expenses/apply/{month}
 - GET /api/tier2/spending-analysis, POST /api/tier2/tallying/categories
-- POST /api/tier3/goals, POST /api/tier3/forecast, GET /api/tier3/current-spending
+- POST /api/tier3/goals, PUT /api/tier3/goals/{id}, DELETE /api/tier3/goals/{id}, POST /api/tier3/forecast, GET /api/tier3/current-spending
 - POST /api/payments/checkout
 
 ## MOCKED Services (swap API key when ready)
