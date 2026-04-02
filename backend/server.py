@@ -143,6 +143,12 @@ class RecurringExpenseEntry(BaseModel):
     day_of_month: int  # 1-28
     is_active: bool = True
 
+class MassApplyRequest(BaseModel):
+    source_month: str  # YYYY-MM
+    target_months: List[str]  # list of YYYY-MM
+    apply_income: bool = True
+    apply_fixed_expenses: bool = True
+
 class SubscriptionTier(BaseModel):
     tier: str  # free, tier2, tier3, annual
     price: float
@@ -703,6 +709,101 @@ async def apply_recurring_expenses(month: str, user: dict = Depends(get_current_
         applied += 1
     
     return {"message": f"Applied {applied} recurring expenses for {month}", "applied_count": applied}
+
+# Mass Apply - copy income & fixed expenses from one month to multiple others
+@api_router.post("/budget/mass-apply")
+async def mass_apply(request: MassApplyRequest, user: dict = Depends(get_current_user)):
+    source = request.source_month
+    results = {"income_copied": 0, "expenses_copied": 0, "months_processed": 0, "skipped": 0}
+    
+    # Get source month data
+    source_income = []
+    source_fixed = []
+    
+    if request.apply_income:
+        all_income = await db.income.find({"user_id": user["_id"]}, {"_id": 0}).to_list(5000)
+        source_income = [e for e in all_income if e["date"].startswith(source)]
+    
+    if request.apply_fixed_expenses:
+        all_expenses = await db.expenses.find({"user_id": user["_id"]}, {"_id": 0}).to_list(5000)
+        source_fixed = [e for e in all_expenses if e["date"].startswith(source) and e.get("cost_type") == "fixed"]
+    
+    if not source_income and not source_fixed:
+        return {"message": "No income or fixed expenses found in source month", **results}
+    
+    for target_month in request.target_months:
+        if target_month == source:
+            results["skipped"] += 1
+            continue
+        
+        # Copy income entries
+        if request.apply_income:
+            for inc in source_income:
+                # Extract day from source date, build target date
+                day = inc["date"].split("-")[2] if len(inc["date"].split("-")) == 3 else "01"
+                target_date = f"{target_month}-{day}"
+                
+                # Check for duplicate (same amount, same description, same day in target month)
+                existing = await db.income.find_one({
+                    "user_id": user["_id"],
+                    "amount": inc["amount"],
+                    "date": {"$regex": f"^{target_month}"}
+                })
+                if existing:
+                    results["skipped"] += 1
+                    continue
+                
+                new_doc = {
+                    "id": str(uuid.uuid4()),
+                    "user_id": user["_id"],
+                    "amount": inc["amount"],
+                    "description": inc.get("description", ""),
+                    "date": target_date,
+                    "mass_applied_from": source,
+                    "created_at": datetime.now(timezone.utc)
+                }
+                await db.income.insert_one(new_doc)
+                results["income_copied"] += 1
+        
+        # Copy fixed expenses
+        if request.apply_fixed_expenses:
+            for exp in source_fixed:
+                day = exp["date"].split("-")[2] if len(exp["date"].split("-")) == 3 else "01"
+                target_date = f"{target_month}-{day}"
+                
+                # Check for duplicate
+                existing = await db.expenses.find_one({
+                    "user_id": user["_id"],
+                    "category": exp["category"],
+                    "amount": exp["amount"],
+                    "date": {"$regex": f"^{target_month}"}
+                })
+                if existing:
+                    results["skipped"] += 1
+                    continue
+                
+                new_doc = {
+                    "id": str(uuid.uuid4()),
+                    "user_id": user["_id"],
+                    "category": exp["category"],
+                    "subcategory": exp.get("subcategory"),
+                    "amount": exp["amount"],
+                    "description": exp.get("description", ""),
+                    "date": target_date,
+                    "cost_type": "fixed",
+                    "mass_applied_from": source,
+                    "created_at": datetime.now(timezone.utc)
+                }
+                await db.expenses.insert_one(new_doc)
+                results["expenses_copied"] += 1
+        
+        results["months_processed"] += 1
+    
+    total = results["income_copied"] + results["expenses_copied"]
+    return {
+        "message": f"Copied {total} entries across {results['months_processed']} month(s)",
+        **results
+    }
 
 # Dashboard Summary
 @api_router.get("/dashboard/summary")

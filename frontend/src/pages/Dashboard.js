@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import axios from 'axios';
 import { toast } from 'sonner';
-import { DollarSign, PlusCircle, TrendingUp, TrendingDown, LogOut, User, Crown, Trash2, Calendar, Star, Target, ChevronLeft, ChevronRight, Edit2, AlertTriangle, ShieldCheck, Settings, Download, RefreshCw, Repeat } from 'lucide-react';
+import { DollarSign, PlusCircle, TrendingUp, TrendingDown, LogOut, User, Crown, Trash2, Calendar, Star, Target, ChevronLeft, ChevronRight, Edit2, AlertTriangle, ShieldCheck, Settings, Download, RefreshCw, Repeat, Copy } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
 import jsPDF from 'jspdf';
 
@@ -21,6 +21,7 @@ const Dashboard = () => {
   const [showExpenseModal, setShowExpenseModal] = useState(false);
   const [showBudgetLimitModal, setShowBudgetLimitModal] = useState(false);
   const [showRecurringModal, setShowRecurringModal] = useState(false);
+  const [showMassApplyModal, setShowMassApplyModal] = useState(false);
   const [editingIncome, setEditingIncome] = useState(null);
   const [editingExpense, setEditingExpense] = useState(null);
   const [recurringExpenses, setRecurringExpenses] = useState([]);
@@ -354,6 +355,12 @@ const Dashboard = () => {
               <span>Apply Recurring</span>
             </button>
           )}
+          {viewMode === 'month' && (
+            <button data-testid="mass-apply-btn" onClick={() => setShowMassApplyModal(true)} className="flex items-center space-x-2 px-6 py-3 bg-gradient-to-r from-teal-500 to-cyan-600 text-white rounded-lg font-semibold hover:shadow-lg transition">
+              <Copy className="w-5 h-5" />
+              <span>Copy to Other Months</span>
+            </button>
+          )}
           <button data-testid="export-pdf-btn" onClick={exportToPDF} className="flex items-center space-x-2 px-6 py-3 bg-gray-700 text-white rounded-lg font-semibold hover:bg-gray-800 transition">
             <Download className="w-5 h-5" />
             <span>Export PDF</span>
@@ -418,6 +425,7 @@ const Dashboard = () => {
       {showExpenseModal && <ExpenseModal editItem={editingExpense} categories={categories} onClose={() => { setShowExpenseModal(false); setEditingExpense(null); }} onSuccess={fetchData} />}
       {showBudgetLimitModal && <BudgetLimitModal categories={categories} currentMonth={`${selectedYear}-${String(selectedMonth).padStart(2, '0')}`} onClose={() => setShowBudgetLimitModal(false)} onSuccess={fetchData} />}
       {showRecurringModal && <RecurringExpensesModal categories={categories} items={recurringExpenses} onClose={() => setShowRecurringModal(false)} onSuccess={() => { fetchRecurring(); fetchData(); }} />}
+      {showMassApplyModal && <MassApplyModal sourceMonth={`${selectedYear}-${String(selectedMonth).padStart(2, '0')}`} sourceLabel={`${MONTH_NAMES[selectedMonth - 1]} ${selectedYear}`} onClose={() => setShowMassApplyModal(false)} onSuccess={fetchData} />}
     </div>
   );
 };
@@ -784,6 +792,192 @@ const RecurringExpensesModal = ({ categories, items, onClose, onSuccess }) => {
           </div>
           <button data-testid="recurring-add-btn" onClick={handleAdd} disabled={loading} className="btn-primary w-full">{loading ? 'Adding...' : 'Add Recurring Expense'}</button>
         </div>
+
+        <button onClick={onClose} className="mt-4 w-full px-6 py-2 bg-gray-200 text-gray-700 rounded-lg font-semibold hover:bg-gray-300 transition">Close</button>
+      </div>
+    </div>
+  );
+};
+
+// Mass Apply Modal - Copy income & fixed expenses to other months
+const MassApplyModal = ({ sourceMonth, sourceLabel, onClose, onSuccess }) => {
+  const [applyIncome, setApplyIncome] = useState(true);
+  const [applyFixed, setApplyFixed] = useState(true);
+  const [selectedMonths, setSelectedMonths] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState(null);
+
+  // Generate months: 6 months back + 6 months forward from source
+  const getMonthOptions = () => {
+    const [srcYear, srcMonth] = sourceMonth.split('-').map(Number);
+    const months = [];
+    for (let offset = -6; offset <= 6; offset++) {
+      if (offset === 0) continue; // skip source month
+      let m = srcMonth + offset;
+      let y = srcYear;
+      while (m < 1) { m += 12; y--; }
+      while (m > 12) { m -= 12; y++; }
+      const val = `${y}-${String(m).padStart(2, '0')}`;
+      const label = `${MONTH_NAMES[m - 1]} ${y}`;
+      const isPast = offset < 0;
+      months.push({ value: val, label, isPast });
+    }
+    return months;
+  };
+
+  const monthOptions = getMonthOptions();
+
+  const toggleMonth = (val) => {
+    setSelectedMonths(prev =>
+      prev.includes(val) ? prev.filter(m => m !== val) : [...prev, val]
+    );
+  };
+
+  const selectAllPast = () => {
+    const pastMonths = monthOptions.filter(m => m.isPast).map(m => m.value);
+    setSelectedMonths(prev => {
+      const allSelected = pastMonths.every(m => prev.includes(m));
+      if (allSelected) return prev.filter(m => !pastMonths.includes(m));
+      return [...new Set([...prev, ...pastMonths])];
+    });
+  };
+
+  const selectAllFuture = () => {
+    const futureMonths = monthOptions.filter(m => !m.isPast).map(m => m.value);
+    setSelectedMonths(prev => {
+      const allSelected = futureMonths.every(m => prev.includes(m));
+      if (allSelected) return prev.filter(m => !futureMonths.includes(m));
+      return [...new Set([...prev, ...futureMonths])];
+    });
+  };
+
+  const handleApply = async () => {
+    if (selectedMonths.length === 0) { toast.error('Select at least one month'); return; }
+    if (!applyIncome && !applyFixed) { toast.error('Select at least income or fixed expenses to copy'); return; }
+    setLoading(true);
+    try {
+      const { data } = await axios.post(`${API}/budget/mass-apply`, {
+        source_month: sourceMonth,
+        target_months: selectedMonths,
+        apply_income: applyIncome,
+        apply_fixed_expenses: applyFixed
+      }, { withCredentials: true });
+      setResult(data);
+      toast.success(data.message);
+      onSuccess();
+    } catch (error) {
+      toast.error(error.response?.data?.detail || 'Failed to apply');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 px-6">
+      <div className="bg-white rounded-lg p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto">
+        <h3 className="text-xl font-bold text-gray-900 mb-2 flex items-center space-x-2">
+          <Copy className="w-6 h-6 text-teal-600" />
+          <span>Copy to Other Months</span>
+        </h3>
+        <p className="text-sm text-gray-600 mb-1">Copy income and fixed expenses from <strong>{sourceLabel}</strong> to other months.</p>
+        <p className="text-xs text-gray-500 mb-4">Duplicates are automatically skipped.</p>
+
+        {!result ? (
+          <>
+            {/* What to copy */}
+            <div className="mb-4">
+              <h4 className="text-sm font-semibold text-gray-700 mb-2">What to copy:</h4>
+              <div className="flex space-x-3">
+                <button
+                  data-testid="mass-apply-income-toggle"
+                  type="button"
+                  onClick={() => setApplyIncome(!applyIncome)}
+                  className={`flex-1 py-2.5 rounded-lg font-semibold text-sm border-2 transition ${applyIncome ? 'bg-green-600 text-white border-green-600' : 'bg-white text-gray-500 border-gray-300'}`}
+                >
+                  Income
+                </button>
+                <button
+                  data-testid="mass-apply-fixed-toggle"
+                  type="button"
+                  onClick={() => setApplyFixed(!applyFixed)}
+                  className={`flex-1 py-2.5 rounded-lg font-semibold text-sm border-2 transition ${applyFixed ? 'bg-green-600 text-white border-green-600' : 'bg-white text-gray-500 border-gray-300'}`}
+                >
+                  Fixed Expenses
+                </button>
+              </div>
+            </div>
+
+            {/* Past months */}
+            <div className="mb-3">
+              <div className="flex items-center justify-between mb-2">
+                <h4 className="text-sm font-semibold text-gray-700">Past Months</h4>
+                <button data-testid="select-all-past-btn" onClick={selectAllPast} className="text-xs text-teal-600 font-semibold hover:underline">Select All Past</button>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {monthOptions.filter(m => m.isPast).map(m => (
+                  <button
+                    key={m.value}
+                    data-testid={`month-select-${m.value}`}
+                    onClick={() => toggleMonth(m.value)}
+                    className={`py-2 px-3 rounded-lg text-sm font-medium border-2 transition ${selectedMonths.includes(m.value) ? 'bg-teal-600 text-white border-teal-600' : 'bg-white text-gray-600 border-gray-200 hover:border-teal-300'}`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Future months */}
+            <div className="mb-4">
+              <div className="flex items-center justify-between mb-2">
+                <h4 className="text-sm font-semibold text-gray-700">Future Months</h4>
+                <button data-testid="select-all-future-btn" onClick={selectAllFuture} className="text-xs text-teal-600 font-semibold hover:underline">Select All Future</button>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {monthOptions.filter(m => !m.isPast).map(m => (
+                  <button
+                    key={m.value}
+                    data-testid={`month-select-${m.value}`}
+                    onClick={() => toggleMonth(m.value)}
+                    className={`py-2 px-3 rounded-lg text-sm font-medium border-2 transition ${selectedMonths.includes(m.value) ? 'bg-teal-600 text-white border-teal-600' : 'bg-white text-gray-600 border-gray-200 hover:border-teal-300'}`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="bg-teal-50 border border-teal-200 p-3 rounded-lg mb-4">
+              <p className="text-sm text-teal-800 font-medium">
+                {selectedMonths.length === 0 ? 'No months selected' : `Will copy to ${selectedMonths.length} month(s)`}
+                {applyIncome && applyFixed ? ' (Income + Fixed Expenses)' : applyIncome ? ' (Income only)' : applyFixed ? ' (Fixed Expenses only)' : ''}
+              </p>
+            </div>
+
+            <button data-testid="mass-apply-submit-btn" onClick={handleApply} disabled={loading || selectedMonths.length === 0} className="btn-primary w-full">
+              {loading ? 'Applying...' : `Copy to ${selectedMonths.length} Month(s)`}
+            </button>
+          </>
+        ) : (
+          <div className="space-y-3">
+            <div className="bg-green-50 border-2 border-green-300 p-4 rounded-lg text-center">
+              <p className="text-lg font-bold text-green-700">{result.message}</p>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="bg-gray-50 p-3 rounded-lg text-center">
+                <p className="text-2xl font-bold text-green-600">{result.income_copied}</p>
+                <p className="text-xs text-gray-600">Income Entries Copied</p>
+              </div>
+              <div className="bg-gray-50 p-3 rounded-lg text-center">
+                <p className="text-2xl font-bold text-blue-600">{result.expenses_copied}</p>
+                <p className="text-xs text-gray-600">Fixed Expenses Copied</p>
+              </div>
+            </div>
+            {result.skipped > 0 && (
+              <p className="text-sm text-gray-500 text-center">{result.skipped} duplicate(s) skipped</p>
+            )}
+          </div>
+        )}
 
         <button onClick={onClose} className="mt-4 w-full px-6 py-2 bg-gray-200 text-gray-700 rounded-lg font-semibold hover:bg-gray-300 transition">Close</button>
       </div>
