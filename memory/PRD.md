@@ -75,6 +75,8 @@ Build a budget tool app with:
 - [x] Savings Goals edit/delete (2026-04-02)
 - [x] PDF export fixed for mobile/all devices using blob URL approach (2026-04-02)
 
+- [x] Mass Apply — copy income & fixed expenses to past/future months with one click (2026-04-02)
+
 ## Key API Endpoints
 - POST /api/auth/register, POST /api/auth/login, GET /api/auth/me, POST /api/auth/logout
 - POST /api/auth/forgot-password, POST /api/auth/reset-password
@@ -82,6 +84,7 @@ Build a budget tool app with:
 - POST /api/income, GET /api/income, PUT /api/income/{id}, DELETE /api/income/{id}
 - POST /api/expenses, GET /api/expenses, PUT /api/expenses/{id}, DELETE /api/expenses/{id}
 - GET /api/dashboard/summary (supports ?month=&year= params)
+- POST /api/budget/mass-apply (copy income + fixed expenses across months)
 - POST /api/budget-limits, GET /api/budget-limits, DELETE /api/budget-limits
 - POST /api/recurring-expenses, GET /api/recurring-expenses, PUT /api/recurring-expenses/{id}, DELETE /api/recurring-expenses/{id}
 - POST /api/recurring-expenses/apply/{month}
