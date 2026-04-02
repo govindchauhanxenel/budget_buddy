@@ -387,6 +387,17 @@ async def get_income(user: dict = Depends(get_current_user)):
     income_entries = await db.income.find({"user_id": user["_id"]}, {"_id": 0}).sort("created_at", -1).to_list(500)
     return income_entries
 
+@api_router.put("/income/{income_id}")
+async def update_income(income_id: str, income: IncomeEntry, user: dict = Depends(get_current_user)):
+    result = await db.income.update_one(
+        {"id": income_id, "user_id": user["_id"]},
+        {"$set": {"amount": income.amount, "description": income.description, "date": income.date}}
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Income entry not found")
+    updated = await db.income.find_one({"id": income_id}, {"_id": 0})
+    return updated
+
 @api_router.delete("/income/{income_id}")
 async def delete_income(income_id: str, user: dict = Depends(get_current_user)):
     result = await db.income.delete_one({"id": income_id, "user_id": user["_id"]})
@@ -421,6 +432,26 @@ async def get_expenses(user: dict = Depends(get_current_user)):
     expense_entries = await db.expenses.find({"user_id": user["_id"]}, {"_id": 0}).sort("created_at", -1).to_list(500)
     return expense_entries
 
+@api_router.put("/expenses/{expense_id}")
+async def update_expense(expense_id: str, expense: ExpenseEntry, user: dict = Depends(get_current_user)):
+    if expense.category not in EXPENSE_CATEGORIES:
+        raise HTTPException(status_code=400, detail="Invalid category")
+    result = await db.expenses.update_one(
+        {"id": expense_id, "user_id": user["_id"]},
+        {"$set": {
+            "category": expense.category,
+            "subcategory": expense.subcategory,
+            "amount": expense.amount,
+            "description": expense.description,
+            "date": expense.date,
+            "cost_type": expense.cost_type if expense.cost_type else "unspecified"
+        }}
+    )
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Expense entry not found")
+    updated = await db.expenses.find_one({"id": expense_id}, {"_id": 0})
+    return updated
+
 @api_router.delete("/expenses/{expense_id}")
 async def delete_expense(expense_id: str, user: dict = Depends(get_current_user)):
     result = await db.expenses.delete_one({"id": expense_id, "user_id": user["_id"]})
@@ -430,12 +461,21 @@ async def delete_expense(expense_id: str, user: dict = Depends(get_current_user)
 
 # Dashboard Summary
 @api_router.get("/dashboard/summary")
-async def get_dashboard_summary(user: dict = Depends(get_current_user)):
-    # Fetch last 1000 entries for performance
+async def get_dashboard_summary(user: dict = Depends(get_current_user), month: Optional[int] = None, year: Optional[int] = None):
+    # Fetch all entries
     income_entries = await db.income.find({"user_id": user["_id"]}, {"_id": 0}).sort("date", 1).to_list(1000)
     expense_entries = await db.expenses.find({"user_id": user["_id"]}, {"_id": 0}).sort("date", 1).to_list(1000)
     
-    # Get earliest income date to filter expenses
+    # If month/year specified, filter to that month
+    if month and year:
+        month_prefix = f"{year}-{month:02d}"
+        filtered_income = [e for e in income_entries if e["date"].startswith(month_prefix)]
+        filtered_expenses = [e for e in expense_entries if e["date"].startswith(month_prefix)]
+    else:
+        filtered_income = income_entries
+        filtered_expenses = expense_entries
+    
+    # Get earliest income date to filter expenses (from all-time data)
     earliest_income_date = None
     if income_entries:
         earliest_income_date = income_entries[0]["date"]
@@ -443,14 +483,11 @@ async def get_dashboard_summary(user: dict = Depends(get_current_user)):
     # Filter expenses: only include if date >= earliest income date
     valid_expenses = []
     if earliest_income_date:
-        for expense in expense_entries:
+        for expense in filtered_expenses:
             if expense["date"] >= earliest_income_date:
                 valid_expenses.append(expense)
-    else:
-        # No income yet, don't count any expenses in totals/graphs
-        valid_expenses = []
     
-    total_income = sum(entry["amount"] for entry in income_entries)
+    total_income = sum(entry["amount"] for entry in filtered_income)
     total_expenses = sum(entry["amount"] for entry in valid_expenses)
     balance = total_income - total_expenses
     
@@ -462,14 +499,28 @@ async def get_dashboard_summary(user: dict = Depends(get_current_user)):
             expense_by_category[category] = 0
         expense_by_category[category] += entry["amount"]
     
+    # Collect all months that have data (for month navigation)
+    all_months = set()
+    for e in income_entries:
+        try:
+            all_months.add(e["date"][:7])
+        except (KeyError, IndexError):
+            pass
+    for e in expense_entries:
+        try:
+            all_months.add(e["date"][:7])
+        except (KeyError, IndexError):
+            pass
+    
     return {
         "total_income": total_income,
         "total_expenses": total_expenses,
         "balance": balance,
-        "recent_income": income_entries[-5:][::-1] if income_entries else [],
-        "recent_expenses": expense_entries[-5:][::-1] if expense_entries else [],
+        "recent_income": filtered_income[-10:][::-1] if filtered_income else [],
+        "recent_expenses": filtered_expenses[-10:][::-1] if filtered_expenses else [],
         "expense_by_category": expense_by_category,
-        "has_income": len(income_entries) > 0
+        "has_income": len(filtered_income) > 0,
+        "available_months": sorted(list(all_months))
     }
 
 # Get expense categories
