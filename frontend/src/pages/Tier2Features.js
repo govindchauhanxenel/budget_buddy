@@ -84,11 +84,10 @@ const Tier2Features = () => {
     }
   };
 
-  const COLORS = ['#10B981', '#3B82F6', '#F59E0B'];
+  const COLORS = ['#10B981', '#3B82F6'];
   const costBreakdown = spendingAnalysis ? [
     { name: 'Fixed', value: spendingAnalysis.cost_breakdown.fixed },
-    { name: 'Variable', value: spendingAnalysis.cost_breakdown.variable },
-    { name: 'Unspecified', value: spendingAnalysis.cost_breakdown.unspecified }
+    { name: 'Variable', value: spendingAnalysis.cost_breakdown.variable }
   ].filter(item => item.value > 0) : [];
 
   if (loading) {
@@ -189,15 +188,11 @@ const Tier2Features = () => {
               <div className="space-y-4">
                 <div className="flex justify-between items-center p-3 bg-green-50 rounded-lg">
                   <span className="font-semibold text-gray-700">Fixed Costs</span>
-                  <span className="text-xl font-bold text-green-600">${spendingAnalysis.cost_breakdown.fixed.toFixed(2)}</span>
+                  <span className="text-xl font-bold text-green-600">${(spendingAnalysis.cost_breakdown.fixed || 0).toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between items-center p-3 bg-blue-50 rounded-lg">
                   <span className="font-semibold text-gray-700">Variable Costs</span>
-                  <span className="text-xl font-bold text-blue-600">${spendingAnalysis.cost_breakdown.variable.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between items-center p-3 bg-gray-50 rounded-lg">
-                  <span className="font-semibold text-gray-700">Unspecified</span>
-                  <span className="text-xl font-bold text-gray-600">${spendingAnalysis.cost_breakdown.unspecified.toFixed(2)}</span>
+                  <span className="text-xl font-bold text-blue-600">${(spendingAnalysis.cost_breakdown.variable || 0).toFixed(2)}</span>
                 </div>
               </div>
             </div>

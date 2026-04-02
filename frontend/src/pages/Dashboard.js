@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import axios from 'axios';
 import { toast } from 'sonner';
-import { DollarSign, PlusCircle, TrendingUp, TrendingDown, LogOut, User, Crown, Trash2, Calendar, Star, Target, ChevronLeft, ChevronRight, Edit2 } from 'lucide-react';
+import { DollarSign, PlusCircle, TrendingUp, TrendingDown, LogOut, User, Crown, Trash2, Calendar, Star, Target, ChevronLeft, ChevronRight, Edit2, AlertTriangle, ShieldCheck, Settings } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
@@ -18,10 +18,11 @@ const Dashboard = () => {
   const [categories, setCategories] = useState({});
   const [showIncomeModal, setShowIncomeModal] = useState(false);
   const [showExpenseModal, setShowExpenseModal] = useState(false);
+  const [showBudgetLimitModal, setShowBudgetLimitModal] = useState(false);
   const [editingIncome, setEditingIncome] = useState(null);
   const [editingExpense, setEditingExpense] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [viewMode, setViewMode] = useState('all'); // 'all' or 'month'
+  const [viewMode, setViewMode] = useState('all');
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
 
@@ -60,25 +61,18 @@ const Dashboard = () => {
   };
 
   const goToPrevMonth = () => {
-    if (selectedMonth === 1) {
-      setSelectedMonth(12);
-      setSelectedYear(selectedYear - 1);
-    } else {
-      setSelectedMonth(selectedMonth - 1);
-    }
+    if (selectedMonth === 1) { setSelectedMonth(12); setSelectedYear(selectedYear - 1); }
+    else setSelectedMonth(selectedMonth - 1);
   };
 
   const goToNextMonth = () => {
-    if (selectedMonth === 12) {
-      setSelectedMonth(1);
-      setSelectedYear(selectedYear + 1);
-    } else {
-      setSelectedMonth(selectedMonth + 1);
-    }
+    if (selectedMonth === 12) { setSelectedMonth(1); setSelectedYear(selectedYear + 1); }
+    else setSelectedMonth(selectedMonth + 1);
   };
 
   const COLORS = ['#10B981', '#3B82F6', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#14B8A6', '#F97316'];
   const chartData = summary?.expense_by_category ? Object.entries(summary.expense_by_category).map(([name, value]) => ({ name, value })) : [];
+  const budgetWarnings = summary?.budget_warnings || [];
 
   if (loading) {
     return (
@@ -121,22 +115,13 @@ const Dashboard = () => {
         {/* Month Navigation */}
         <div data-testid="month-navigation" className="flex items-center justify-between mb-6 bg-white rounded-xl p-4 shadow-sm border border-gray-100">
           <div className="flex items-center space-x-3">
-            <button
-              data-testid="view-all-btn"
-              onClick={() => setViewMode('all')}
-              className={`px-4 py-2 rounded-lg font-semibold text-sm transition ${viewMode === 'all' ? 'bg-green-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
-            >
+            <button data-testid="view-all-btn" onClick={() => setViewMode('all')} className={`px-4 py-2 rounded-lg font-semibold text-sm transition ${viewMode === 'all' ? 'bg-green-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>
               All Time
             </button>
-            <button
-              data-testid="view-monthly-btn"
-              onClick={() => setViewMode('month')}
-              className={`px-4 py-2 rounded-lg font-semibold text-sm transition ${viewMode === 'month' ? 'bg-green-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
-            >
+            <button data-testid="view-monthly-btn" onClick={() => setViewMode('month')} className={`px-4 py-2 rounded-lg font-semibold text-sm transition ${viewMode === 'month' ? 'bg-green-600 text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}>
               Monthly
             </button>
           </div>
-
           {viewMode === 'month' && (
             <div className="flex items-center space-x-4">
               <button data-testid="prev-month-btn" onClick={goToPrevMonth} className="p-2 hover:bg-gray-100 rounded-full transition">
@@ -150,10 +135,7 @@ const Dashboard = () => {
               </button>
             </div>
           )}
-
-          {viewMode === 'all' && (
-            <div className="text-sm text-gray-500 font-medium">Showing all transactions</div>
-          )}
+          {viewMode === 'all' && <div className="text-sm text-gray-500 font-medium">Showing all transactions</div>}
         </div>
 
         {/* Summary Cards */}
@@ -177,11 +159,48 @@ const Dashboard = () => {
               <h3 className="text-sm font-semibold text-gray-600">Balance</h3>
               <DollarSign className="w-5 h-5 text-blue-600" />
             </div>
-            <p className={`text-3xl font-bold ${summary?.balance >= 0 ? 'text-blue-700' : 'text-red-600'}`}>
-              ${summary?.balance?.toFixed(2) || '0.00'}
-            </p>
+            <p className={`text-3xl font-bold ${summary?.balance >= 0 ? 'text-blue-700' : 'text-red-600'}`}>${summary?.balance?.toFixed(2) || '0.00'}</p>
           </div>
         </div>
+
+        {/* Budget Limit Warnings */}
+        {budgetWarnings.length > 0 && (
+          <div data-testid="budget-warnings" className="mb-8">
+            <h3 className="text-lg font-bold text-gray-900 mb-3 flex items-center space-x-2">
+              <Settings className="w-5 h-5 text-gray-600" />
+              <span>Budget Limits</span>
+            </h3>
+            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {budgetWarnings.map((w) => (
+                <div key={w.category} data-testid={`budget-warning-${w.category}`} className={`p-4 rounded-xl border-2 ${
+                  w.status === 'exceeded' ? 'border-red-400 bg-red-50' :
+                  w.status === 'warning' ? 'border-yellow-400 bg-yellow-50' :
+                  'border-green-400 bg-green-50'
+                }`}>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="font-semibold text-gray-900 text-sm">{w.category}</span>
+                    {w.status === 'exceeded' ? <AlertTriangle className="w-5 h-5 text-red-500" /> :
+                     w.status === 'warning' ? <AlertTriangle className="w-5 h-5 text-yellow-500" /> :
+                     <ShieldCheck className="w-5 h-5 text-green-500" />}
+                  </div>
+                  <div className="w-full bg-gray-200 rounded-full h-2.5 mb-2">
+                    <div className={`h-2.5 rounded-full ${
+                      w.status === 'exceeded' ? 'bg-red-500' : w.status === 'warning' ? 'bg-yellow-500' : 'bg-green-500'
+                    }`} style={{width: `${Math.min(w.percentage, 100)}%`}}></div>
+                  </div>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-gray-600">${w.spent.toFixed(2)} / ${w.limit.toFixed(2)}</span>
+                    <span className={`font-bold ${w.status === 'exceeded' ? 'text-red-600' : w.status === 'warning' ? 'text-yellow-600' : 'text-green-600'}`}>
+                      {w.percentage}%
+                    </span>
+                  </div>
+                  {w.status === 'exceeded' && <p className="text-xs text-red-600 mt-1 font-semibold">Over budget by ${(w.spent - w.limit).toFixed(2)}</p>}
+                  {w.status === 'warning' && <p className="text-xs text-yellow-600 mt-1 font-semibold">${w.remaining.toFixed(2)} remaining</p>}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Action Buttons */}
         <div className="flex flex-wrap gap-4 mb-8">
@@ -192,6 +211,10 @@ const Dashboard = () => {
           <button data-testid="add-expense-btn" onClick={() => { setEditingExpense(null); setShowExpenseModal(true); }} className="btn-secondary flex items-center space-x-2">
             <PlusCircle className="w-5 h-5" />
             <span>Add Expense</span>
+          </button>
+          <button data-testid="set-budget-limit-btn" onClick={() => setShowBudgetLimitModal(true)} className="flex items-center space-x-2 px-6 py-3 bg-gradient-to-r from-yellow-500 to-orange-500 text-white rounded-lg font-semibold hover:shadow-lg transition">
+            <Settings className="w-5 h-5" />
+            <span>Set Budget Limits</span>
           </button>
           {user?.subscription_tier !== 'free' && (
             <>
@@ -220,9 +243,7 @@ const Dashboard = () => {
               <ResponsiveContainer width="100%" height={300}>
                 <PieChart>
                   <Pie data={chartData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={100} label>
-                    {chartData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                    ))}
+                    {chartData.map((entry, index) => (<Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />))}
                   </Pie>
                   <Tooltip />
                   <Legend />
@@ -246,54 +267,28 @@ const Dashboard = () => {
 
         {/* Transactions */}
         <div className="grid md:grid-cols-2 gap-6">
-          <TransactionList
-            title={viewMode === 'month' ? `${MONTH_NAMES[selectedMonth - 1]} Income` : 'Income'}
-            items={summary?.recent_income || []}
-            type="income"
-            onRefresh={fetchData}
-            onEdit={(item) => { setEditingIncome(item); setShowIncomeModal(true); }}
-          />
-          <TransactionList
-            title={viewMode === 'month' ? `${MONTH_NAMES[selectedMonth - 1]} Expenses` : 'Expenses'}
-            items={summary?.recent_expenses || []}
-            type="expense"
-            onRefresh={fetchData}
-            onEdit={(item) => { setEditingExpense(item); setShowExpenseModal(true); }}
-          />
+          <TransactionList title={viewMode === 'month' ? `${MONTH_NAMES[selectedMonth - 1]} Income` : 'Income'} items={summary?.recent_income || []} type="income" onRefresh={fetchData} onEdit={(item) => { setEditingIncome(item); setShowIncomeModal(true); }} />
+          <TransactionList title={viewMode === 'month' ? `${MONTH_NAMES[selectedMonth - 1]} Expenses` : 'Expenses'} items={summary?.recent_expenses || []} type="expense" onRefresh={fetchData} onEdit={(item) => { setEditingExpense(item); setShowExpenseModal(true); }} />
         </div>
       </main>
 
-      {showIncomeModal && (
-        <IncomeModal
-          editItem={editingIncome}
-          onClose={() => { setShowIncomeModal(false); setEditingIncome(null); }}
-          onSuccess={fetchData}
-        />
-      )}
-      {showExpenseModal && (
-        <ExpenseModal
-          editItem={editingExpense}
-          categories={categories}
-          onClose={() => { setShowExpenseModal(false); setEditingExpense(null); }}
-          onSuccess={fetchData}
-        />
-      )}
+      {showIncomeModal && <IncomeModal editItem={editingIncome} onClose={() => { setShowIncomeModal(false); setEditingIncome(null); }} onSuccess={fetchData} />}
+      {showExpenseModal && <ExpenseModal editItem={editingExpense} categories={categories} onClose={() => { setShowExpenseModal(false); setEditingExpense(null); }} onSuccess={fetchData} />}
+      {showBudgetLimitModal && <BudgetLimitModal categories={categories} currentMonth={`${selectedYear}-${String(selectedMonth).padStart(2, '0')}`} onClose={() => setShowBudgetLimitModal(false)} onSuccess={fetchData} />}
     </div>
   );
 };
 
-// Unified Transaction List Component
+// Transaction List
 const TransactionList = ({ title, items, type, onRefresh, onEdit }) => {
   const isIncome = type === 'income';
-
   const handleDelete = async (id) => {
     try {
-      const endpoint = isIncome ? `${API}/income/${id}` : `${API}/expenses/${id}`;
-      await axios.delete(endpoint, { withCredentials: true });
+      await axios.delete(`${API}/${isIncome ? 'income' : 'expenses'}/${id}`, { withCredentials: true });
       toast.success(`${isIncome ? 'Income' : 'Expense'} deleted`);
       onRefresh();
     } catch (error) {
-      toast.error(`Failed to delete ${isIncome ? 'income' : 'expense'}`);
+      toast.error(`Failed to delete`);
     }
   };
 
@@ -307,33 +302,21 @@ const TransactionList = ({ title, items, type, onRefresh, onEdit }) => {
           {items.map((item) => (
             <div key={item.id} data-testid={`${type}-item-${item.id}`} className={`flex justify-between items-center p-3 rounded-lg ${isIncome ? 'bg-green-50' : 'bg-red-50'}`}>
               <div className="flex-1 min-w-0">
-                <p className="font-semibold text-gray-900 truncate">{item.description || (isIncome ? 'Income' : item.category)}</p>
-                {!isIncome && item.category && (
-                  <p className="text-sm text-gray-600">{item.category}{item.subcategory ? ` - ${item.subcategory}` : ''}</p>
-                )}
-                <p className="text-sm text-gray-500 flex items-center mt-1">
-                  <Calendar className="w-3 h-3 mr-1" />
-                  {item.date}
-                </p>
+                <div className="flex items-center space-x-2">
+                  <p className="font-semibold text-gray-900 truncate">{item.description || (isIncome ? 'Income' : item.category)}</p>
+                  {!isIncome && item.cost_type && (
+                    <span className={`text-xs px-2 py-0.5 rounded-full font-semibold ${item.cost_type === 'fixed' ? 'bg-green-200 text-green-800' : 'bg-blue-200 text-blue-800'}`}>
+                      {item.cost_type === 'fixed' ? 'Fixed' : 'Variable'}
+                    </span>
+                  )}
+                </div>
+                {!isIncome && item.category && <p className="text-sm text-gray-600">{item.category}{item.subcategory ? ` - ${item.subcategory}` : ''}</p>}
+                <p className="text-sm text-gray-500 flex items-center mt-1"><Calendar className="w-3 h-3 mr-1" />{item.date}</p>
               </div>
               <div className="flex items-center space-x-2 ml-3">
                 <p className={`font-bold ${isIncome ? 'text-green-600' : 'text-red-600'}`}>${item.amount.toFixed(2)}</p>
-                <button
-                  data-testid={`edit-${type}-${item.id}`}
-                  onClick={() => onEdit(item)}
-                  className="p-1.5 text-blue-600 hover:bg-blue-100 rounded-lg transition"
-                  title="Edit"
-                >
-                  <Edit2 className="w-4 h-4" />
-                </button>
-                <button
-                  data-testid={`delete-${type}-${item.id}`}
-                  onClick={() => handleDelete(item.id)}
-                  className="p-1.5 text-red-600 hover:bg-red-100 rounded-lg transition"
-                  title="Delete"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                <button data-testid={`edit-${type}-${item.id}`} onClick={() => onEdit(item)} className="p-1.5 text-blue-600 hover:bg-blue-100 rounded-lg transition" title="Edit"><Edit2 className="w-4 h-4" /></button>
+                <button data-testid={`delete-${type}-${item.id}`} onClick={() => handleDelete(item.id)} className="p-1.5 text-red-600 hover:bg-red-100 rounded-lg transition" title="Delete"><Trash2 className="w-4 h-4" /></button>
               </div>
             </div>
           ))}
@@ -343,14 +326,10 @@ const TransactionList = ({ title, items, type, onRefresh, onEdit }) => {
   );
 };
 
-// Income Modal (Add + Edit)
+// Income Modal
 const IncomeModal = ({ editItem, onClose, onSuccess }) => {
   const today = new Date().toISOString().split('T')[0];
-  const [formData, setFormData] = useState({
-    amount: editItem?.amount || '',
-    description: editItem?.description || '',
-    date: editItem?.date || today
-  });
+  const [formData, setFormData] = useState({ amount: editItem?.amount || '', description: editItem?.description || '', date: editItem?.date || today });
   const [loading, setLoading] = useState(false);
   const isEdit = !!editItem;
 
@@ -360,18 +339,15 @@ const IncomeModal = ({ editItem, onClose, onSuccess }) => {
     try {
       if (isEdit) {
         await axios.put(`${API}/income/${editItem.id}`, formData, { withCredentials: true });
-        toast.success('Income updated successfully');
+        toast.success('Income updated');
       } else {
         await axios.post(`${API}/income`, formData, { withCredentials: true });
-        toast.success('Income added successfully');
+        toast.success('Income added');
       }
-      onSuccess();
-      onClose();
+      onSuccess(); onClose();
     } catch (error) {
       toast.error(`Failed to ${isEdit ? 'update' : 'add'} income`);
-    } finally {
-      setLoading(false);
-    }
+    } finally { setLoading(false); }
   };
 
   return (
@@ -381,46 +357,19 @@ const IncomeModal = ({ editItem, onClose, onSuccess }) => {
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-sm font-semibold text-gray-700 mb-2">Amount ($) *</label>
-            <input
-              data-testid="income-amount-input"
-              type="number"
-              step="0.01"
-              value={formData.amount}
-              onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
-              className="input-field"
-              placeholder="100.00"
-              required
-            />
+            <input data-testid="income-amount-input" type="number" step="0.01" value={formData.amount} onChange={(e) => setFormData({ ...formData, amount: e.target.value })} className="input-field" placeholder="100.00" required />
           </div>
           <div>
             <label className="block text-sm font-semibold text-gray-700 mb-2">Description (Optional)</label>
-            <input
-              data-testid="income-description-input"
-              type="text"
-              value={formData.description}
-              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              className="input-field"
-              placeholder="Salary, Freelance, etc."
-            />
+            <input data-testid="income-description-input" type="text" value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} className="input-field" placeholder="Salary, Freelance, etc." />
           </div>
           <div>
             <label className="block text-sm font-semibold text-gray-700 mb-2">Date *</label>
-            <input
-              data-testid="income-date-input"
-              type="date"
-              value={formData.date}
-              onChange={(e) => setFormData({ ...formData, date: e.target.value })}
-              className="input-field"
-              required
-            />
+            <input data-testid="income-date-input" type="date" value={formData.date} onChange={(e) => setFormData({ ...formData, date: e.target.value })} className="input-field" required />
           </div>
           <div className="flex space-x-3">
-            <button data-testid="income-submit-btn" type="submit" disabled={loading} className="btn-primary flex-1">
-              {loading ? (isEdit ? 'Updating...' : 'Adding...') : (isEdit ? 'Update Income' : 'Add Income')}
-            </button>
-            <button data-testid="income-cancel-btn" type="button" onClick={onClose} className="px-6 py-2 bg-gray-200 text-gray-700 rounded-lg font-semibold hover:bg-gray-300 transition">
-              Cancel
-            </button>
+            <button data-testid="income-submit-btn" type="submit" disabled={loading} className="btn-primary flex-1">{loading ? (isEdit ? 'Updating...' : 'Adding...') : (isEdit ? 'Update Income' : 'Add Income')}</button>
+            <button data-testid="income-cancel-btn" type="button" onClick={onClose} className="px-6 py-2 bg-gray-200 text-gray-700 rounded-lg font-semibold hover:bg-gray-300 transition">Cancel</button>
           </div>
         </form>
       </div>
@@ -428,7 +377,7 @@ const IncomeModal = ({ editItem, onClose, onSuccess }) => {
   );
 };
 
-// Expense Modal (Add + Edit)
+// Expense Modal - cost_type is now REQUIRED (Fixed or Variable)
 const ExpenseModal = ({ editItem, categories, onClose, onSuccess }) => {
   const today = new Date().toISOString().split('T')[0];
   const [formData, setFormData] = useState({
@@ -436,7 +385,8 @@ const ExpenseModal = ({ editItem, categories, onClose, onSuccess }) => {
     subcategory: editItem?.subcategory || '',
     amount: editItem?.amount || '',
     description: editItem?.description || '',
-    date: editItem?.date || today
+    date: editItem?.date || today,
+    cost_type: editItem?.cost_type || 'fixed'
   });
   const [loading, setLoading] = useState(false);
   const isEdit = !!editItem;
@@ -448,18 +398,15 @@ const ExpenseModal = ({ editItem, categories, onClose, onSuccess }) => {
     try {
       if (isEdit) {
         await axios.put(`${API}/expenses/${editItem.id}`, formData, { withCredentials: true });
-        toast.success('Expense updated successfully');
+        toast.success('Expense updated');
       } else {
         await axios.post(`${API}/expenses`, formData, { withCredentials: true });
-        toast.success('Expense added successfully');
+        toast.success('Expense added');
       }
-      onSuccess();
-      onClose();
+      onSuccess(); onClose();
     } catch (error) {
       toast.error(`Failed to ${isEdit ? 'update' : 'add'} expense`);
-    } finally {
-      setLoading(false);
-    }
+    } finally { setLoading(false); }
   };
 
   return (
@@ -469,79 +416,149 @@ const ExpenseModal = ({ editItem, categories, onClose, onSuccess }) => {
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-sm font-semibold text-gray-700 mb-2">Category *</label>
-            <select
-              data-testid="expense-category-select"
-              value={formData.category}
-              onChange={(e) => setFormData({ ...formData, category: e.target.value, subcategory: '' })}
-              className="input-field"
-              required
-            >
+            <select data-testid="expense-category-select" value={formData.category} onChange={(e) => setFormData({ ...formData, category: e.target.value, subcategory: '' })} className="input-field" required>
               <option value="">Select category</option>
-              {Object.keys(categories).map((cat) => (
-                <option key={cat} value={cat}>{cat}</option>
-              ))}
+              {Object.keys(categories).map((cat) => (<option key={cat} value={cat}>{cat}</option>))}
             </select>
           </div>
           {selectedCategory.length > 0 && (
             <div>
               <label className="block text-sm font-semibold text-gray-700 mb-2">Subcategory (Optional)</label>
-              <select
-                data-testid="expense-subcategory-select"
-                value={formData.subcategory}
-                onChange={(e) => setFormData({ ...formData, subcategory: e.target.value })}
-                className="input-field"
-              >
+              <select data-testid="expense-subcategory-select" value={formData.subcategory} onChange={(e) => setFormData({ ...formData, subcategory: e.target.value })} className="input-field">
                 <option value="">None</option>
-                {selectedCategory.map((subcat) => (
-                  <option key={subcat} value={subcat}>{subcat}</option>
-                ))}
+                {selectedCategory.map((subcat) => (<option key={subcat} value={subcat}>{subcat}</option>))}
               </select>
             </div>
           )}
           <div>
             <label className="block text-sm font-semibold text-gray-700 mb-2">Amount ($) *</label>
-            <input
-              data-testid="expense-amount-input"
-              type="number"
-              step="0.01"
-              value={formData.amount}
-              onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
-              className="input-field"
-              placeholder="50.00"
-              required
-            />
+            <input data-testid="expense-amount-input" type="number" step="0.01" value={formData.amount} onChange={(e) => setFormData({ ...formData, amount: e.target.value })} className="input-field" placeholder="50.00" required />
+          </div>
+          <div>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">Cost Type *</label>
+            <div className="flex space-x-3">
+              <button
+                data-testid="cost-type-fixed-btn"
+                type="button"
+                onClick={() => setFormData({ ...formData, cost_type: 'fixed' })}
+                className={`flex-1 py-3 rounded-lg font-semibold text-sm border-2 transition ${formData.cost_type === 'fixed' ? 'bg-green-600 text-white border-green-600' : 'bg-white text-gray-700 border-gray-300 hover:border-green-400'}`}
+              >
+                Fixed
+                <p className="text-xs font-normal mt-0.5 opacity-80">Same every month</p>
+              </button>
+              <button
+                data-testid="cost-type-variable-btn"
+                type="button"
+                onClick={() => setFormData({ ...formData, cost_type: 'variable' })}
+                className={`flex-1 py-3 rounded-lg font-semibold text-sm border-2 transition ${formData.cost_type === 'variable' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-gray-700 border-gray-300 hover:border-blue-400'}`}
+              >
+                Variable
+                <p className="text-xs font-normal mt-0.5 opacity-80">Changes monthly</p>
+              </button>
+            </div>
           </div>
           <div>
             <label className="block text-sm font-semibold text-gray-700 mb-2">Description (Optional)</label>
-            <input
-              data-testid="expense-description-input"
-              type="text"
-              value={formData.description}
-              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              className="input-field"
-              placeholder="Grocery shopping, Rent, etc."
-            />
+            <input data-testid="expense-description-input" type="text" value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} className="input-field" placeholder="Grocery shopping, Rent, etc." />
           </div>
           <div>
             <label className="block text-sm font-semibold text-gray-700 mb-2">Date *</label>
-            <input
-              data-testid="expense-date-input"
-              type="date"
-              value={formData.date}
-              onChange={(e) => setFormData({ ...formData, date: e.target.value })}
-              className="input-field"
-              required
-            />
+            <input data-testid="expense-date-input" type="date" value={formData.date} onChange={(e) => setFormData({ ...formData, date: e.target.value })} className="input-field" required />
           </div>
           <div className="flex space-x-3">
-            <button data-testid="expense-submit-btn" type="submit" disabled={loading} className="btn-primary flex-1">
-              {loading ? (isEdit ? 'Updating...' : 'Adding...') : (isEdit ? 'Update Expense' : 'Add Expense')}
-            </button>
-            <button data-testid="expense-cancel-btn" type="button" onClick={onClose} className="px-6 py-2 bg-gray-200 text-gray-700 rounded-lg font-semibold hover:bg-gray-300 transition">
-              Cancel
-            </button>
+            <button data-testid="expense-submit-btn" type="submit" disabled={loading} className="btn-primary flex-1">{loading ? (isEdit ? 'Updating...' : 'Adding...') : (isEdit ? 'Update Expense' : 'Add Expense')}</button>
+            <button data-testid="expense-cancel-btn" type="button" onClick={onClose} className="px-6 py-2 bg-gray-200 text-gray-700 rounded-lg font-semibold hover:bg-gray-300 transition">Cancel</button>
           </div>
         </form>
+      </div>
+    </div>
+  );
+};
+
+// Budget Limit Modal
+const BudgetLimitModal = ({ categories, currentMonth, onClose, onSuccess }) => {
+  const [limits, setLimits] = useState([]);
+  const [selectedCategory, setSelectedCategory] = useState('');
+  const [limitAmount, setLimitAmount] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetchLimits();
+  }, []);
+
+  const fetchLimits = async () => {
+    try {
+      const { data } = await axios.get(`${API}/budget-limits?month=${currentMonth}`, { withCredentials: true });
+      setLimits(data);
+    } catch (error) {
+      console.error('Error fetching limits:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleAdd = async () => {
+    if (!selectedCategory || !limitAmount) { toast.error('Select a category and enter a limit'); return; }
+    try {
+      await axios.post(`${API}/budget-limits`, { category: selectedCategory, monthly_limit: parseFloat(limitAmount), month: currentMonth }, { withCredentials: true });
+      toast.success(`Budget limit set for ${selectedCategory}`);
+      setSelectedCategory(''); setLimitAmount('');
+      fetchLimits();
+      onSuccess();
+    } catch (error) {
+      toast.error('Failed to set budget limit');
+    }
+  };
+
+  const handleRemove = async (category) => {
+    try {
+      await axios.delete(`${API}/budget-limits/${encodeURIComponent(category)}/${currentMonth}`, { withCredentials: true });
+      toast.success('Budget limit removed');
+      fetchLimits();
+      onSuccess();
+    } catch (error) {
+      toast.error('Failed to remove limit');
+    }
+  };
+
+  const categoriesWithoutLimits = Object.keys(categories).filter(c => !limits.some(l => l.category === c));
+
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 px-6">
+      <div className="bg-white rounded-lg p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto">
+        <h3 className="text-xl font-bold text-gray-900 mb-2">Set Monthly Budget Limits</h3>
+        <p className="text-sm text-gray-600 mb-4">For: <span className="font-semibold">{currentMonth}</span></p>
+
+        {/* Existing limits */}
+        {limits.length > 0 && (
+          <div className="mb-6">
+            <h4 className="text-sm font-semibold text-gray-700 mb-2">Current Limits</h4>
+            <div className="space-y-2">
+              {limits.map((l) => (
+                <div key={l.category} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                  <div>
+                    <p className="font-semibold text-gray-900">{l.category}</p>
+                    <p className="text-sm text-green-600 font-bold">${l.monthly_limit.toFixed(2)} / month</p>
+                  </div>
+                  <button onClick={() => handleRemove(l.category)} className="text-red-600 hover:text-red-700 p-1"><Trash2 className="w-4 h-4" /></button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Add new limit */}
+        <div className="space-y-3">
+          <h4 className="text-sm font-semibold text-gray-700">Add New Limit</h4>
+          <select data-testid="budget-limit-category" value={selectedCategory} onChange={(e) => setSelectedCategory(e.target.value)} className="input-field">
+            <option value="">Select category</option>
+            {categoriesWithoutLimits.map((cat) => (<option key={cat} value={cat}>{cat}</option>))}
+          </select>
+          <input data-testid="budget-limit-amount" type="number" step="0.01" value={limitAmount} onChange={(e) => setLimitAmount(e.target.value)} className="input-field" placeholder="Monthly limit amount ($)" />
+          <button data-testid="budget-limit-add-btn" type="button" onClick={handleAdd} className="btn-primary w-full">Set Limit</button>
+        </div>
+
+        <button type="button" onClick={onClose} className="mt-4 w-full px-6 py-2 bg-gray-200 text-gray-700 rounded-lg font-semibold hover:bg-gray-300 transition">Close</button>
       </div>
     </div>
   );

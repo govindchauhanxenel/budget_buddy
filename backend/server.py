@@ -154,7 +154,7 @@ class ExpenseEntry(BaseModel):
     amount: float
     description: Optional[str] = ""
     date: str  # format: YYYY-MM-DD (from date picker)
-    cost_type: Optional[str] = "unspecified"  # fixed, variable, unspecified
+    cost_type: str = "fixed"  # fixed or variable (required)
 
 class ExpenseResponse(BaseModel):
     id: str
@@ -164,7 +164,7 @@ class ExpenseResponse(BaseModel):
     amount: float
     description: str
     date: str
-    cost_type: Optional[str] = "unspecified"
+    cost_type: str = "fixed"
     created_at: datetime
 
 class DashboardSummary(BaseModel):
@@ -198,6 +198,11 @@ class ForecastRequest(BaseModel):
 
 class CategoryPreference(BaseModel):
     selected_categories: List[str]  # Max 10 categories for Tier 2 tallying
+
+class BudgetLimitEntry(BaseModel):
+    category: str
+    monthly_limit: float
+    month: str  # format: YYYY-MM
 
 # Startup Event
 @app.on_event("startup")
@@ -410,6 +415,8 @@ async def delete_income(income_id: str, user: dict = Depends(get_current_user)):
 async def create_expense(expense: ExpenseEntry, user: dict = Depends(get_current_user)):
     if expense.category not in EXPENSE_CATEGORIES:
         raise HTTPException(status_code=400, detail="Invalid category")
+    if expense.cost_type not in ["fixed", "variable"]:
+        raise HTTPException(status_code=400, detail="Cost type must be 'fixed' or 'variable'")
     
     expense_doc = {
         "id": str(uuid.uuid4()),
@@ -419,11 +426,10 @@ async def create_expense(expense: ExpenseEntry, user: dict = Depends(get_current
         "amount": expense.amount,
         "description": expense.description,
         "date": expense.date,
-        "cost_type": expense.cost_type if expense.cost_type else "unspecified",
+        "cost_type": expense.cost_type,
         "created_at": datetime.now(timezone.utc)
     }
     await db.expenses.insert_one(expense_doc)
-    # Remove MongoDB _id before returning
     expense_doc.pop("_id", None)
     return expense_doc
 
@@ -436,6 +442,8 @@ async def get_expenses(user: dict = Depends(get_current_user)):
 async def update_expense(expense_id: str, expense: ExpenseEntry, user: dict = Depends(get_current_user)):
     if expense.category not in EXPENSE_CATEGORIES:
         raise HTTPException(status_code=400, detail="Invalid category")
+    if expense.cost_type not in ["fixed", "variable"]:
+        raise HTTPException(status_code=400, detail="Cost type must be 'fixed' or 'variable'")
     result = await db.expenses.update_one(
         {"id": expense_id, "user_id": user["_id"]},
         {"$set": {
@@ -444,7 +452,7 @@ async def update_expense(expense_id: str, expense: ExpenseEntry, user: dict = De
             "amount": expense.amount,
             "description": expense.description,
             "date": expense.date,
-            "cost_type": expense.cost_type if expense.cost_type else "unspecified"
+            "cost_type": expense.cost_type
         }}
     )
     if result.matched_count == 0:
@@ -512,6 +520,33 @@ async def get_dashboard_summary(user: dict = Depends(get_current_user), month: O
         except (KeyError, IndexError):
             pass
     
+    # Budget limit warnings (check current month spending vs limits)
+    budget_warnings = []
+    if month and year:
+        current_month_str = f"{year}-{month:02d}"
+    else:
+        current_month_str = datetime.now(timezone.utc).strftime("%Y-%m")
+    
+    budget_limits = await db.budget_limits.find({"user_id": user["_id"], "month": current_month_str}, {"_id": 0}).to_list(100)
+    for bl in budget_limits:
+        cat = bl["category"]
+        spent = expense_by_category.get(cat, 0)
+        limit_amt = bl["monthly_limit"]
+        pct = (spent / limit_amt * 100) if limit_amt > 0 else 0
+        status = "ok"
+        if pct >= 100:
+            status = "exceeded"
+        elif pct >= 80:
+            status = "warning"
+        budget_warnings.append({
+            "category": cat,
+            "limit": limit_amt,
+            "spent": spent,
+            "remaining": max(0, limit_amt - spent),
+            "percentage": round(pct, 1),
+            "status": status
+        })
+    
     return {
         "total_income": total_income,
         "total_expenses": total_expenses,
@@ -520,7 +555,8 @@ async def get_dashboard_summary(user: dict = Depends(get_current_user), month: O
         "recent_expenses": filtered_expenses[-10:][::-1] if filtered_expenses else [],
         "expense_by_category": expense_by_category,
         "has_income": len(filtered_income) > 0,
-        "available_months": sorted(list(all_months))
+        "available_months": sorted(list(all_months)),
+        "budget_warnings": budget_warnings
     }
 
 # Get expense categories
@@ -540,13 +576,42 @@ def check_tier_access(user: dict, required_tier: str) -> bool:
     return False
 
 # Tier 2 Endpoints
+
+# Budget Limits CRUD
+@api_router.post("/budget-limits")
+async def create_budget_limit(limit_entry: BudgetLimitEntry, user: dict = Depends(get_current_user)):
+    if limit_entry.category not in EXPENSE_CATEGORIES:
+        raise HTTPException(status_code=400, detail="Invalid category")
+    # Upsert: one limit per category per month per user
+    await db.budget_limits.update_one(
+        {"user_id": user["_id"], "category": limit_entry.category, "month": limit_entry.month},
+        {"$set": {"monthly_limit": limit_entry.monthly_limit, "updated_at": datetime.now(timezone.utc)}},
+        upsert=True
+    )
+    return {"message": "Budget limit set", "category": limit_entry.category, "monthly_limit": limit_entry.monthly_limit, "month": limit_entry.month}
+
+@api_router.get("/budget-limits")
+async def get_budget_limits(user: dict = Depends(get_current_user), month: Optional[str] = None):
+    query = {"user_id": user["_id"]}
+    if month:
+        query["month"] = month
+    limits = await db.budget_limits.find(query, {"_id": 0}).to_list(500)
+    return limits
+
+@api_router.delete("/budget-limits/{category}/{month}")
+async def delete_budget_limit(category: str, month: str, user: dict = Depends(get_current_user)):
+    result = await db.budget_limits.delete_one({"user_id": user["_id"], "category": category, "month": month})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Budget limit not found")
+    return {"message": "Budget limit removed"}
+
 @api_router.patch("/expenses/{expense_id}/cost-type")
 async def update_expense_cost_type(expense_id: str, cost_type: str, user: dict = Depends(get_current_user)):
     if not check_tier_access(user, "tier2"):
         raise HTTPException(status_code=403, detail="This feature requires Tier 2 or higher subscription")
     
-    if cost_type not in ["fixed", "variable", "unspecified"]:
-        raise HTTPException(status_code=400, detail="Invalid cost type")
+    if cost_type not in ["fixed", "variable"]:
+        raise HTTPException(status_code=400, detail="Cost type must be 'fixed' or 'variable'")
     
     result = await db.expenses.update_one(
         {"id": expense_id, "user_id": user["_id"]},
@@ -627,7 +692,8 @@ async def get_spending_analysis(user: dict = Depends(get_current_user)):
     # Analyze fixed vs variable
     fixed_total = sum(e["amount"] for e in expenses if e.get("cost_type") == "fixed")
     variable_total = sum(e["amount"] for e in expenses if e.get("cost_type") == "variable")
-    unspecified_total = sum(e["amount"] for e in expenses if e.get("cost_type", "unspecified") == "unspecified")
+    # Legacy entries without proper cost_type are treated as variable
+    legacy_total = sum(e["amount"] for e in expenses if e.get("cost_type") not in ["fixed", "variable"])
     
     # Monthly trends
     from collections import defaultdict
@@ -652,11 +718,10 @@ async def get_spending_analysis(user: dict = Depends(get_current_user)):
     return {
         "cost_breakdown": {
             "fixed": fixed_total,
-            "variable": variable_total,
-            "unspecified": unspecified_total
+            "variable": variable_total + legacy_total
         },
         "monthly_trends": dict(monthly_data),
-        "total_expenses": fixed_total + variable_total + unspecified_total
+        "total_expenses": fixed_total + variable_total + legacy_total
     }
 
 # Tier 3 Endpoints (Forecasting) - Now part of Tier 2
