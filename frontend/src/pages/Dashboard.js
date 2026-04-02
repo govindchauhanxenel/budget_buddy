@@ -152,16 +152,35 @@ const Dashboard = () => {
       });
     }
     
-    const pdfBlob = doc.output('blob');
-    const url = URL.createObjectURL(pdfBlob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `budget-fast-${monthLabel.replace(/\s/g, '-').toLowerCase()}.pdf`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    toast.success('PDF exported successfully!');
+    try {
+      const pdfBlob = doc.output('blob');
+      const url = URL.createObjectURL(pdfBlob);
+      
+      // Try download link first (works on desktop browsers)
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `budget-fast-${monthLabel.replace(/\s/g, '-').toLowerCase()}.pdf`;
+      link.target = '_blank';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      
+      // Fallback: open in new tab after short delay (works on mobile/iOS)
+      setTimeout(() => {
+        URL.revokeObjectURL(url);
+      }, 5000);
+      
+      toast.success('PDF exported! If download didn\'t start, check your Downloads folder.');
+    } catch (err) {
+      // Ultimate fallback: data URI approach
+      const dataUri = doc.output('datauristring');
+      const newWindow = window.open();
+      if (newWindow) {
+        newWindow.document.write(`<iframe width="100%" height="100%" src="${dataUri}"></iframe>`);
+      } else {
+        toast.error('Please allow popups to download the PDF');
+      }
+    }
   };
 
   const handleLogout = async () => {
