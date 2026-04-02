@@ -58,6 +58,9 @@ Build a budget tool app with:
 - [x] Edit/Delete for Income AND Expenses — edit icon opens pre-filled modal (2026-04-02)
 - [x] Monthly/Quarterly/Yearly forecasting views in Financial Forecasting page (2026-04-02)
 
+- [x] Budget limit per category per month with visual warnings (progress bars, color-coded ok/warning/exceeded) (2026-04-02)
+- [x] Cost type required as Fixed or Variable (removed "unspecified") — toggle buttons in expense modal (2026-04-02)
+
 ## Key API Endpoints
 - POST /api/auth/register, POST /api/auth/login, GET /api/auth/me
 - POST /api/income, GET /api/income, PUT /api/income/{id}, DELETE /api/income/{id}
@@ -65,6 +68,7 @@ Build a budget tool app with:
 - GET /api/dashboard/summary (supports ?month=&year= params)
 - GET /api/tier2/spending-analysis, POST /api/tier2/tallying/categories
 - POST /api/tier3/goals, POST /api/tier3/forecast, GET /api/tier3/current-spending
+- POST /api/budget-limits, GET /api/budget-limits?month=, DELETE /api/budget-limits?category=&month=
 - POST /api/payments/checkout
 
 ## Pending Items

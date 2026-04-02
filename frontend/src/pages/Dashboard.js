@@ -512,7 +512,7 @@ const BudgetLimitModal = ({ categories, currentMonth, onClose, onSuccess }) => {
 
   const handleRemove = async (category) => {
     try {
-      await axios.delete(`${API}/budget-limits/${encodeURIComponent(category)}/${currentMonth}`, { withCredentials: true });
+      await axios.delete(`${API}/budget-limits?category=${encodeURIComponent(category)}&month=${currentMonth}`, { withCredentials: true });
       toast.success('Budget limit removed');
       fetchLimits();
       onSuccess();

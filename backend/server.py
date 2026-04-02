@@ -598,7 +598,7 @@ async def get_budget_limits(user: dict = Depends(get_current_user), month: Optio
     limits = await db.budget_limits.find(query, {"_id": 0}).to_list(500)
     return limits
 
-@api_router.delete("/budget-limits/{category}/{month}")
+@api_router.delete("/budget-limits")
 async def delete_budget_limit(category: str, month: str, user: dict = Depends(get_current_user)):
     result = await db.budget_limits.delete_one({"user_id": user["_id"], "category": category, "month": month})
     if result.deleted_count == 0:
