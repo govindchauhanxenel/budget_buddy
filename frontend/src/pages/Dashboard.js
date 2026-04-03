@@ -5,7 +5,6 @@ import axios from 'axios';
 import { toast } from 'sonner';
 import { DollarSign, PlusCircle, TrendingUp, TrendingDown, LogOut, User, Crown, Trash2, Calendar, Star, Target, ChevronLeft, ChevronRight, Edit2, AlertTriangle, ShieldCheck, Settings, Download, RefreshCw, Repeat, Copy } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
-import jsPDF from 'jspdf';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
@@ -80,107 +79,36 @@ const Dashboard = () => {
     }
   };
 
-  const exportToPDF = () => {
-    const doc = new jsPDF();
-    const monthLabel = viewMode === 'month' ? `${MONTH_NAMES[selectedMonth - 1]} ${selectedYear}` : 'All Time';
-    
-    doc.setFontSize(20);
-    doc.setTextColor(16, 185, 129);
-    doc.text('Budget Fast', 20, 20);
-    doc.setFontSize(12);
-    doc.setTextColor(100);
-    doc.text(`Report: ${monthLabel}`, 20, 30);
-    doc.text(`Generated: ${new Date().toLocaleDateString()}`, 20, 37);
-    
-    doc.setDrawColor(200);
-    doc.line(20, 42, 190, 42);
-    
-    // Summary
-    doc.setFontSize(14);
-    doc.setTextColor(0);
-    doc.text('Summary', 20, 52);
-    doc.setFontSize(11);
-    doc.setTextColor(16, 185, 129);
-    doc.text(`Total Income: $${(summary?.total_income || 0).toFixed(2)}`, 20, 62);
-    doc.setTextColor(239, 68, 68);
-    doc.text(`Total Expenses: $${(summary?.total_expenses || 0).toFixed(2)}`, 20, 70);
-    doc.setTextColor(59, 130, 246);
-    doc.text(`Balance: $${(summary?.balance || 0).toFixed(2)}`, 20, 78);
-    
-    // Income list
-    let y = 92;
-    doc.setFontSize(14);
-    doc.setTextColor(0);
-    doc.text('Income', 20, y);
-    y += 8;
-    doc.setFontSize(9);
-    (summary?.recent_income || []).forEach((item) => {
-      if (y > 270) { doc.addPage(); y = 20; }
-      doc.setTextColor(100);
-      doc.text(`${item.date}  |  ${item.description || 'Income'}  |  $${item.amount.toFixed(2)}`, 20, y);
-      y += 6;
-    });
-    
-    // Expense list
-    y += 6;
-    doc.setFontSize(14);
-    doc.setTextColor(0);
-    doc.text('Expenses', 20, y);
-    y += 8;
-    doc.setFontSize(9);
-    (summary?.recent_expenses || []).forEach((item) => {
-      if (y > 270) { doc.addPage(); y = 20; }
-      doc.setTextColor(100);
-      const ct = item.cost_type === 'fixed' ? '[F]' : '[V]';
-      doc.text(`${item.date}  |  ${item.category} ${ct}  |  ${item.description || ''}  |  $${item.amount.toFixed(2)}`, 20, y);
-      y += 6;
-    });
-    
-    // Budget warnings
-    const warnings = summary?.budget_warnings || [];
-    if (warnings.length > 0) {
-      y += 6;
-      doc.setFontSize(14);
-      doc.setTextColor(0);
-      doc.text('Budget Limits', 20, y);
-      y += 8;
-      doc.setFontSize(9);
-      warnings.forEach((w) => {
-        if (y > 270) { doc.addPage(); y = 20; }
-        doc.setTextColor(w.status === 'exceeded' ? 239 : w.status === 'warning' ? 245 : 16, w.status === 'exceeded' ? 68 : w.status === 'warning' ? 158 : 185, w.status === 'exceeded' ? 68 : w.status === 'warning' ? 11 : 129);
-        doc.text(`${w.category}: $${w.spent.toFixed(2)} / $${w.limit.toFixed(2)} (${w.percentage}%) - ${w.status.toUpperCase()}`, 20, y);
-        y += 6;
-      });
-    }
-    
+  const exportToPDF = async () => {
     try {
-      const pdfBlob = doc.output('blob');
-      const url = URL.createObjectURL(pdfBlob);
+      toast.info('Generating PDF...');
+      let url = `${API}/dashboard/export-pdf`;
+      if (viewMode === 'month') {
+        url += `?month=${selectedMonth}&year=${selectedYear}`;
+      }
+      const response = await axios.get(url, {
+        withCredentials: true,
+        responseType: 'blob'
+      });
       
-      // Try download link first (works on desktop browsers)
+      const monthLabel = viewMode === 'month' ? `${MONTH_NAMES[selectedMonth - 1]}-${selectedYear}` : 'all-time';
+      const filename = `budget-fast-${monthLabel.toLowerCase()}.pdf`;
+      const blob = new Blob([response.data], { type: 'application/pdf' });
+      const downloadUrl = window.URL.createObjectURL(blob);
+      
       const link = document.createElement('a');
-      link.href = url;
-      link.download = `budget-fast-${monthLabel.replace(/\s/g, '-').toLowerCase()}.pdf`;
+      link.href = downloadUrl;
+      link.download = filename;
       link.target = '_blank';
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       
-      // Fallback: open in new tab after short delay (works on mobile/iOS)
-      setTimeout(() => {
-        URL.revokeObjectURL(url);
-      }, 5000);
-      
-      toast.success('PDF exported! If download didn\'t start, check your Downloads folder.');
-    } catch (err) {
-      // Ultimate fallback: data URI approach
-      const dataUri = doc.output('datauristring');
-      const newWindow = window.open();
-      if (newWindow) {
-        newWindow.document.write(`<iframe width="100%" height="100%" src="${dataUri}"></iframe>`);
-      } else {
-        toast.error('Please allow popups to download the PDF');
-      }
+      setTimeout(() => window.URL.revokeObjectURL(downloadUrl), 10000);
+      toast.success('PDF downloaded!');
+    } catch (error) {
+      toast.error('Failed to export PDF');
+      console.error('PDF export error:', error);
     }
   };
 

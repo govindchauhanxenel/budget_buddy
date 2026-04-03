@@ -18,6 +18,13 @@ import bcrypt
 import jwt
 import secrets
 from emergentintegrations.payments.stripe.checkout import StripeCheckout, CheckoutSessionResponse, CheckoutStatusResponse, CheckoutSessionRequest
+from fastapi.responses import StreamingResponse
+from reportlab.lib.pagesizes import letter
+from reportlab.lib.colors import HexColor
+from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.units import inch
+import io
 
 # MongoDB connection
 mongo_url = os.environ['MONGO_URL']
@@ -1027,6 +1034,175 @@ def check_tier_access(user: dict, required_tier: str) -> bool:
         return True
     
     return False
+
+# PDF Export - generates real downloadable PDF on server
+@api_router.get("/dashboard/export-pdf")
+async def export_pdf(user: dict = Depends(get_current_user), month: Optional[int] = None, year: Optional[int] = None):
+    month_names = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+    
+    # Fetch data
+    income_entries = await db.income.find({"user_id": user["_id"]}, {"_id": 0}).sort("date", 1).to_list(5000)
+    expense_entries = await db.expenses.find({"user_id": user["_id"]}, {"_id": 0}).sort("date", 1).to_list(5000)
+    
+    if month and year:
+        prefix = f"{year}-{month:02d}"
+        label = f"{month_names[month - 1]} {year}"
+        filtered_income = [e for e in income_entries if e["date"].startswith(prefix)]
+        filtered_expenses = [e for e in expense_entries if e["date"].startswith(prefix)]
+    else:
+        label = "All Time"
+        filtered_income = income_entries
+        filtered_expenses = expense_entries
+    
+    total_income = sum(e["amount"] for e in filtered_income)
+    total_expenses = sum(e["amount"] for e in filtered_expenses)
+    balance = total_income - total_expenses
+    
+    # Category breakdown
+    cat_breakdown = {}
+    for e in filtered_expenses:
+        cat = e.get("category", "Other")
+        cat_breakdown[cat] = cat_breakdown.get(cat, 0) + e["amount"]
+    
+    # Budget limits
+    budget_month = f"{year}-{month:02d}" if month and year else datetime.now(timezone.utc).strftime("%Y-%m")
+    budget_limits = await db.budget_limits.find({"user_id": user["_id"], "month": budget_month}, {"_id": 0}).to_list(100)
+    
+    # Generate PDF
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=letter, topMargin=0.5 * inch, bottomMargin=0.5 * inch)
+    styles = getSampleStyleSheet()
+    
+    title_style = ParagraphStyle('CustomTitle', parent=styles['Title'], fontSize=24, textColor=HexColor('#10B981'), spaceAfter=6)
+    subtitle_style = ParagraphStyle('Subtitle', parent=styles['Normal'], fontSize=12, textColor=HexColor('#6B7280'), spaceAfter=12)
+    heading_style = ParagraphStyle('Heading', parent=styles['Heading2'], fontSize=14, textColor=HexColor('#1F2937'), spaceBefore=16, spaceAfter=8)
+    
+    elements = []
+    
+    # Header
+    elements.append(Paragraph("Budget Fast", title_style))
+    elements.append(Paragraph(f"Report: {label} | Generated: {datetime.now(timezone.utc).strftime('%B %d, %Y')}", subtitle_style))
+    
+    # Summary table
+    elements.append(Paragraph("Summary", heading_style))
+    summary_data = [
+        ['', 'Amount'],
+        ['Total Income', f'${total_income:,.2f}'],
+        ['Total Expenses', f'${total_expenses:,.2f}'],
+        ['Balance', f'${balance:,.2f}'],
+    ]
+    summary_table = Table(summary_data, colWidths=[3 * inch, 2.5 * inch])
+    summary_table.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), HexColor('#F3F4F6')),
+        ('TEXTCOLOR', (0, 0), (-1, 0), HexColor('#374151')),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('FONTSIZE', (0, 0), (-1, -1), 10),
+        ('ALIGN', (1, 0), (1, -1), 'RIGHT'),
+        ('TEXTCOLOR', (1, 1), (1, 1), HexColor('#10B981')),
+        ('TEXTCOLOR', (1, 2), (1, 2), HexColor('#EF4444')),
+        ('TEXTCOLOR', (1, 3), (1, 3), HexColor('#3B82F6')),
+        ('FONTNAME', (0, 1), (-1, -1), 'Helvetica'),
+        ('GRID', (0, 0), (-1, -1), 0.5, HexColor('#E5E7EB')),
+        ('ROWBACKGROUNDS', (0, 1), (-1, -1), [HexColor('#FFFFFF'), HexColor('#F9FAFB')]),
+        ('TOPPADDING', (0, 0), (-1, -1), 6),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+    ]))
+    elements.append(summary_table)
+    
+    # Category breakdown
+    if cat_breakdown:
+        elements.append(Paragraph("Expenses by Category", heading_style))
+        cat_data = [['Category', 'Amount', '% of Total']]
+        for cat_name, amount in sorted(cat_breakdown.items(), key=lambda x: x[1], reverse=True):
+            pct = (amount / total_expenses * 100) if total_expenses > 0 else 0
+            cat_data.append([cat_name, f'${amount:,.2f}', f'{pct:.1f}%'])
+        cat_table = Table(cat_data, colWidths=[2.5 * inch, 2 * inch, 1 * inch])
+        cat_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), HexColor('#F3F4F6')),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, -1), 9),
+            ('ALIGN', (1, 0), (-1, -1), 'RIGHT'),
+            ('GRID', (0, 0), (-1, -1), 0.5, HexColor('#E5E7EB')),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [HexColor('#FFFFFF'), HexColor('#F9FAFB')]),
+            ('TOPPADDING', (0, 0), (-1, -1), 5),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+        ]))
+        elements.append(cat_table)
+    
+    # Budget Limits
+    if budget_limits:
+        elements.append(Paragraph("Budget Limits", heading_style))
+        limit_data = [['Category', 'Limit', 'Spent', 'Status']]
+        for bl_item in budget_limits:
+            spent = cat_breakdown.get(bl_item["category"], 0)
+            pct = (spent / bl_item["monthly_limit"] * 100) if bl_item["monthly_limit"] > 0 else 0
+            status = "EXCEEDED" if pct >= 100 else ("WARNING" if pct >= 80 else "ON TRACK")
+            limit_data.append([bl_item["category"], f'${bl_item["monthly_limit"]:,.2f}', f'${spent:,.2f}', f'{status} ({pct:.0f}%)'])
+        limit_table = Table(limit_data, colWidths=[2 * inch, 1.5 * inch, 1.5 * inch, 1.5 * inch])
+        limit_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), HexColor('#F3F4F6')),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, -1), 9),
+            ('ALIGN', (1, 0), (-1, -1), 'RIGHT'),
+            ('GRID', (0, 0), (-1, -1), 0.5, HexColor('#E5E7EB')),
+            ('TOPPADDING', (0, 0), (-1, -1), 5),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+        ]))
+        elements.append(limit_table)
+    
+    # Income list
+    if filtered_income:
+        elements.append(Paragraph("Income Entries", heading_style))
+        inc_data = [['Date', 'Description', 'Amount']]
+        for entry in filtered_income:
+            inc_data.append([entry["date"], entry.get("description", "Income"), f'${entry["amount"]:,.2f}'])
+        inc_table = Table(inc_data, colWidths=[1.5 * inch, 3 * inch, 2 * inch])
+        inc_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), HexColor('#D1FAE5')),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, -1), 9),
+            ('ALIGN', (2, 0), (2, -1), 'RIGHT'),
+            ('GRID', (0, 0), (-1, -1), 0.5, HexColor('#E5E7EB')),
+            ('TOPPADDING', (0, 0), (-1, -1), 4),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+        ]))
+        elements.append(inc_table)
+    
+    # Expense list
+    if filtered_expenses:
+        elements.append(Paragraph("Expense Entries", heading_style))
+        exp_data = [['Date', 'Category', 'Type', 'Amount']]
+        for entry in filtered_expenses:
+            ct = 'Fixed' if entry.get("cost_type") == "fixed" else 'Variable'
+            desc = entry.get("description", "")
+            cat_label = entry.get("category", "Other")
+            if desc:
+                cat_label = f"{cat_label} - {desc}"
+            exp_data.append([entry["date"], cat_label[:35], ct, f'${entry["amount"]:,.2f}'])
+        exp_table = Table(exp_data, colWidths=[1.2 * inch, 3 * inch, 0.8 * inch, 1.5 * inch])
+        exp_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), HexColor('#FEE2E2')),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, -1), 8),
+            ('ALIGN', (3, 0), (3, -1), 'RIGHT'),
+            ('GRID', (0, 0), (-1, -1), 0.5, HexColor('#E5E7EB')),
+            ('TOPPADDING', (0, 0), (-1, -1), 3),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 3),
+        ]))
+        elements.append(exp_table)
+    
+    doc.build(elements)
+    buffer.seek(0)
+    
+    filename = f"budget-fast-{label.replace(' ', '-').lower()}.pdf"
+    return StreamingResponse(
+        buffer,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Content-Type": "application/pdf"
+        }
+    )
 
 # Tier 2 Endpoints
 
