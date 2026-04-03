@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import axios from 'axios';
 import { toast } from 'sonner';
-import { DollarSign, PlusCircle, TrendingUp, TrendingDown, LogOut, User, Crown, Trash2, Calendar, Star, Target, ChevronLeft, ChevronRight, Edit2, AlertTriangle, ShieldCheck, Settings, Download, RefreshCw, Repeat, Copy } from 'lucide-react';
+import { DollarSign, PlusCircle, TrendingUp, TrendingDown, LogOut, User, Crown, Trash2, Calendar, Star, Target, ChevronLeft, ChevronRight, Edit2, AlertTriangle, ShieldCheck, Settings, RefreshCw, Repeat, Copy } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
@@ -76,39 +76,6 @@ const Dashboard = () => {
       fetchData();
     } catch (error) {
       toast.error('Failed to apply recurring expenses');
-    }
-  };
-
-  const exportToPDF = async () => {
-    try {
-      toast.info('Generating PDF...');
-      let url = `${API}/dashboard/export-pdf`;
-      if (viewMode === 'month') {
-        url += `?month=${selectedMonth}&year=${selectedYear}`;
-      }
-      const response = await axios.get(url, {
-        withCredentials: true,
-        responseType: 'blob'
-      });
-      
-      const monthLabel = viewMode === 'month' ? `${MONTH_NAMES[selectedMonth - 1]}-${selectedYear}` : 'all-time';
-      const filename = `budget-fast-${monthLabel.toLowerCase()}.pdf`;
-      const blob = new Blob([response.data], { type: 'application/pdf' });
-      const downloadUrl = window.URL.createObjectURL(blob);
-      
-      const link = document.createElement('a');
-      link.href = downloadUrl;
-      link.download = filename;
-      link.target = '_blank';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      
-      setTimeout(() => window.URL.revokeObjectURL(downloadUrl), 10000);
-      toast.success('PDF downloaded!');
-    } catch (error) {
-      toast.error('Failed to export PDF');
-      console.error('PDF export error:', error);
     }
   };
 
@@ -289,10 +256,6 @@ const Dashboard = () => {
               <span>Copy to Other Months</span>
             </button>
           )}
-          <button data-testid="export-pdf-btn" onClick={exportToPDF} className="flex items-center space-x-2 px-6 py-3 bg-gray-700 text-white rounded-lg font-semibold hover:bg-gray-800 transition">
-            <Download className="w-5 h-5" />
-            <span>Export PDF</span>
-          </button>
           {user?.subscription_tier !== 'free' && (
             <>
               <button onClick={() => navigate('/tier2')} className="flex items-center space-x-2 px-6 py-3 bg-gradient-to-r from-blue-500 to-blue-600 text-white rounded-lg font-semibold hover:shadow-lg transition">
